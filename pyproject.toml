@@ -23,8 +23,6 @@ dependencies = [
     # >=0.20.0: the equilibrium seed and element vector take the run config,
     # which the cold seed passes (sequestered_frac replaces O_sequestered_frac).
     "vulcan3>=0.20.0",
-    # The build reads the case's vulcan3 config file to see which star keys it states itself.
-    "PyYAML>=6",
     # Core, not an extra: every consumer reads ExoMolOP HDF5 k-tables; the
     # import stays function-local, so the package imports without data.
     "h5py>=3.9",

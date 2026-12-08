@@ -115,11 +115,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - One planet: `G Mp` of the vulcan3 config (after overrides) and `gs_cgs rp_cm^2` of the profile must agree to
   `constants.GM_MATCH_RTOL`, 2 % (the maintainer decided). The shipped WASP-39 b pair agrees to 3e-6 [M]. A retrieval
   that samples the RT mass is checked at its base values only.
-- One star, with photochemistry on: the case states `r_star`, `orbit_radius` and `sflux_file` itself, in its vulcan3
-  config file or in `cfg_overrides`. `load_config` overlays vulcan3's `default.yaml` (HD 189733's star) and keeps no
-  record of what the file omitted, so the build reads the file's own top-level keys through `vulcan3.config._read_text`,
-  the same resolution `load_config` uses; a value is not compared, so a case naming `default` states HD 189733. Then
-  `r_star` times vulcan3's `r_sun` (6.957e10 cm, the factor in the photolysis flux) must agree with `rstar_cm` to
+- One star, with photochemistry on: the case's vulcan3 config file states `r_star`, `orbit_radius` and `sflux_file`,
+  as it states every key (vulcan3 refuses a file that omits one, so the engine's own check of the three star keys is
+  gone; `cfg_overrides` replaces a value, it does not supply a missing key). `r_star` times vulcan3's `r_sun` (6.957e10 cm, the factor in the photolysis flux) must agree with `rstar_cm` to
   `constants.RSTAR_MATCH_RTOL`, 1 %; a profile with no `rstar_cm` is not compared. With photochemistry off vulcan3
   reads none of the three (`load_stellar_flux` and `read_sflux` sit behind `use_photo`), so nothing is required. Every
   shipped case agrees exactly: the WASP-39 b retrieval runs (0.932), the six survey cases and the tool [M]. 1 % cannot

@@ -63,9 +63,9 @@ policy: the project-root `CLAUDE.md`.
   `art_pbtm_bar`. Never add a default planet, network or column. A fixed number is a named constant in
   `constants.py` with its unit and reason, under that file's four headings; a setting stated twice, or where it cannot
   act, is refused (notes "Import order, profile keys and refusals").
-- With photochemistry on, keep the two star refusals in `vulcan_chem`: the case states `r_star`, `orbit_radius` and
-  `sflux_file` itself, never through vulcan3's `default.yaml`, and `r_star` matches `rstar_cm` (notes "Import order,
-  profile keys and refusals").
+- A case's vulcan3 config file is complete: vulcan3 refuses a file that omits a key, so no planet, star or solver
+  setting comes from another file. Never read a missing key from a default here either. With photochemistry on, keep
+  the star refusal in `vulcan_chem`: `r_star` matches `rstar_cm` (notes "Import order, profile keys and refusals").
 - Every builder calls `constants.check_profile_keys`, which refuses any key outside `constants.PROFILE_KEYS`. A new
   profile reader adds its key there; deleting a reader removes it. `cfg_overrides` keys pass
   `vulcan3.validate_overrides` before they apply (notes "Import order, profile keys and refusals").

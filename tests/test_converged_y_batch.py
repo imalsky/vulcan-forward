@@ -237,9 +237,9 @@ def test_the_cold_seed_reads_the_run_config():
 
 
 @pytest.mark.usefixtures("runs")  # vulcan3 is imported on this module's network
-def test_a_star_the_case_does_not_state_is_refused(tmp_path):
-    """A config file that omits the star would take default.yaml's star; the case must state it, in its file or in
-    cfg_overrides. Photochemistry off reads no star, so nothing is required then.
+def test_a_case_config_that_omits_a_key_is_refused(tmp_path):
+    """vulcan3 fills no key of a case's config file: a file without the star is refused, and cfg_overrides does not
+    stand in for it.
     """
     from importlib import resources
 
@@ -247,13 +247,9 @@ def test_a_star_the_case_does_not_state_is_refused(tmp_path):
     w39b = resources.files("vulcan3").joinpath("configs", "W39b.yaml").read_text().splitlines()
     unstated = tmp_path / "no_star.yaml"
     unstated.write_text("\n".join(line for line in w39b if line.split(":")[0] not in star) + "\n")
-    case = {**PROFILE, "vulcan_cfg_name": str(unstated), "use_photo": True}
-    with pytest.raises(ValueError, match=r"do not state \['r_star', 'orbit_radius', 'sflux_file'\]"):
-        vulcan_chem._configured_cfg(case)
-    with pytest.raises(ValueError, match=r"do not state \['orbit_radius'\]"):
-        vulcan_chem._configured_cfg({**case, "cfg_overrides": {"r_star": 0.932, "sflux_file": star["sflux_file"]}})
-    assert vulcan_chem._configured_cfg({**case, "cfg_overrides": star}).r_star == star["r_star"]
-    vulcan_chem._configured_cfg({**case, "use_photo": False})
+    for case in ({"use_photo": True}, {"use_photo": False}, {"use_photo": True, "cfg_overrides": star}):
+        with pytest.raises(ValueError, match=r"omits config key\(s\) \['orbit_radius', 'r_star', 'sflux_file'\]"):
+            vulcan_chem._configured_cfg({**PROFILE, "vulcan_cfg_name": str(unstated), **case})
 
 
 def test_the_start_check_covers_the_repair_factor_and_a_differentiated_call():
