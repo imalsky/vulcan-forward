@@ -8,7 +8,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.34.0 (`f0748ae`, tag `v0.34.0`, on TestPyPI): 0.33.0 plus the cold seed passing the run config to
+- Version 0.35.0 (on `main`, not released): 0.34.0 without the `omit_core_molecules` profile key and the `omitted`
+  argument of `constants.check_core_molecules`, a breaking interface change ("Opacity: correlated-k on ExoMolOP").
+  0.34.0 (`f0748ae`, tag `v0.34.0`, on TestPyPI): 0.33.0 plus the cold seed passing the run config to
   vulcan3's equilibrium seed and element vector, floor `vulcan3>=0.20.0`. 0.33.0: 0.32.0 without `kzz_mode`, `kzz_p_ref_bar`, `ChemParams.kzz_slope` and the `co_mode` proxy, floor
   `vulcan3>=0.19.0`. 0.32.0: 0.31.1 plus `warm_start_ok`, the solve's own start test with no solve, so a
   caller holding several converged columns can pick one the solve starts from (vulcan-retrieval notes "Warm starts").
@@ -26,9 +28,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.20.0` (the seed
   functions that take the run config),
   `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`.
-- Consumers: vulcan-retrieval floors `>=0.34.0` and its `requirements-hpc.txt` pins
-  `f0748ae`; jwst-transit-authority (the planner) floors `>=0.33.0` and pins `afa6f98`
-  in `deploy/pins.env`.
+- Consumers: vulcan-retrieval floors `>=0.35.0` and its `requirements-hpc.txt` pins that version's commit;
+  jwst-transit-authority (the planner) floors `>=0.33.0` and pins `afa6f98` in `deploy/pins.env`. It sends no
+  `omit_core_molecules`, so it runs on either engine.
 - Production: the WASP-39b baseline v2 nautilus run used `d26e9d3` (0.28.0, tag
   `w39b-baseline-v2`). All three W39b production runs carry the 0.27.2 carbon repair
   (`a6a1094`).
@@ -212,7 +214,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   (transmission with and without Rayleigh, leave-one-out, a T jvp, emission flux, tau and eclipse flux) on the real
   tables [M].
 - Core absorbers (`constants.CORE_MOLECULE_BANDS_UM`, checked by `constants.check_core_molecules`): H2O, CO2, CO,
-  CH4, NH3, HCN, H2S, SO2, C2H2, OCS, SO. Left out of a band it absorbs in and not named in `omit_core_molecules`, one
+  CH4, NH3, HCN, H2S, SO2, C2H2, OCS, SO. Left out of a band it absorbs in, one
   of the first five is refused (`REQUIRED_MOLECULES`) and one of the others is warned about and echoed as
   `unlisted_core_molecules` (the maintainer decided: HCN and the sulfur gases depend on the planet, though on WASP-39 b
   SO2 is the third largest effect, 1030 ppm, and HCN the fourth, 742). The first eight are the largest leave-one-out
@@ -222,9 +224,15 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   column. C2H4 (949 ppm there) matters only at C/O above 1 and is left to a case's own absorber screen. The ranges follow one rule (R = 100 band-mean cross-section at 1000 K, 1 mbar, at
   least 1 % of the 1-15 um peak), checked against the installed tables by `tests/test_exomolop.py`; H2O is the whole
   band, because its own peak rule would drop the 1.0-1.3 um bands where it is the main absorber. Against the callers
-  [M]: both retrieval base specs pass (12 molecules); jwst-transit-authority's GUI default passes, its API default
-  (no `extra_mols`: H2O, CO2, CO, CH4, SO2) is refused for NH3, and its sulfur-free network passes with a warning for
-  H2S and SO2; the jax_paper profiles name what they leave out.
+  [M]: both retrieval base specs pass (12 molecules); jwst-transit-authority always radiates H2O, CO2, CO, CH4, SO2
+  and NH3, so its defaults pass, and its sulfur-free network passes with a warning for the sulfur gases, which the
+  tool does not report. No profile key leaves a required absorber out: `omit_core_molecules` did that until 0.35.0, and
+  nothing held it to the single-molecule cases it was meant for. A reference case with one gas lists the other
+  required absorbers at zero mixing ratio. On the installed ExoMolOP tables that changes nothing [M]: the six pRT
+  statistics are the same to the printed digit, and the isothermal H2O depth is bitwise the same with CO2, CO, CH4
+  and NH3 folded in at zero; an outside review found the same in non-isothermal transmission, emission and eclipse,
+  with the zeros first, between or last. It is not an identity of `ckd.overlap`: on a two-point quadrature a zero
+  operand moved a weighted transmission from 0.8596 to 0.9048 [M, outside review].
 - A bare `converged_y` or `converged_y_batch` returns a column only if it certified (`_chem_model._certified`: an
   error when eager, NaN under jit); `return_conv_diag=True` hands the caller the certificate instead, and
   `allow_uncertified=True` is the opt-out vulcan-retrieval's ungated stage 1 passes. Before this a caller that did

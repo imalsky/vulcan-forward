@@ -30,13 +30,12 @@ from test_exomolop import _write
 
 from vulcan_forward import constants, exojax_rt, exomolop, paths
 
-NU0 = 2000.0
+NU0 = 2350.0  # 4.17-4.26 um: H2O and CO2 are the band's required absorbers
 NB = 20
 NLAYER = 30
 ROUND_TOL = 1e-12
 PROFILE = {
     "molecules": ["H2O", "CO2"],
-    "omit_core_molecules": ["CO"],  # the 4.9-5.0 um band also holds CO; two miniature tables are enough here
     "nu_min": NU0,
     "nu_max": NU0 * np.exp((NB + 0.5) / 1000.0),
     "art_nlayer": NLAYER,
@@ -252,10 +251,9 @@ def test_the_eclipse_photosphere_accounts_for_the_whole_eclipse_flux(models):
         # Either band reads the same miniature tables, so only the band check can refuse it.
         ({"nu_max": 1.2e4}, "supported band"),
         ({"nu_min": 600.0}, "supported band"),
-        # the band needs CO; naming a molecule that is in the RT, or one that is not core, is a mistake
-        ({"omit_core_molecules": []}, r"needs core absorbers.*CO \(absorbs at 4.3-5.2 um\)"),
-        ({"omit_core_molecules": ["CO", "H2O"]}, "omit_core_molecules names"),
-        ({"omit_core_molecules": ["CO", "C2H4"]}, "omit_core_molecules names"),
+        # the band needs CO2, and no key leaves it out
+        ({"molecules": ["H2O"]}, r"needs core absorbers.*CO2 \(absorbs at 4.1-4.6 um\)"),
+        ({"molecules": ["H2O"], "omit_core_molecules": ["CO2"]}, "omit_core_molecules"),
         ({"gs_cgs": 0.0}, "finite and positive"),
         ({"gs_cgs": -1.0e3}, "finite and positive"),
         ({"rp_cm": float("nan")}, "finite and positive"),

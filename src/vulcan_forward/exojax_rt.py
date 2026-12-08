@@ -284,15 +284,14 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     -------
     types.SimpleNamespace
         ``transmission_depth``, ``transmission_depth_r``, ``nu_grid`` (band centres, cm^-1), ``nu_edges`` (band edges,
-        cm^-1, one more than the bands), ``wl_um``, ``p_art_bar``, ``molecules``, ``omit_core_molecules``,
-        ``unlisted_core_molecules`` (core absorbers of the band left out without being named: a warning, for the
-        consumer to report), and echoes of the settings it resolved: ``art_ptop_bar``, ``art_pbtm_bar``,
-        ``p_ref_bar``, ``rt_integration``.
+        cm^-1, one more than the bands), ``wl_um``, ``p_art_bar``, ``molecules``, ``unlisted_core_molecules`` (core
+        absorbers of the band that are not in the RT: a warning, for the consumer to report), and echoes of the
+        settings it resolved: ``art_ptop_bar``, ``art_pbtm_bar``, ``p_ref_bar``, ``rt_integration``.
 
     Raises
     ------
     ValueError
-        On an unknown key, a bad grid or anchor, an uncovered band, a core absorber left out without being named, or
+        On an unknown key, a bad grid or anchor, an uncovered band, a band that lacks a required core absorber, or
         missing geometry. A missing k-table or CIA table
         raises ``FileNotFoundError``, and a molecule with no entry in the molecule table ``KeyError``.
     """
@@ -304,13 +303,9 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
 
     nu_min, nu_max = float(profile["nu_min"]), float(profile["nu_max"])
     constants.check_band(nu_min, nu_max)
-    omitted = list(profile.get("omit_core_molecules", ()))
-    unlisted = constants.check_core_molecules(mols, omitted, nu_min, nu_max)
+    unlisted = constants.check_core_molecules(mols, nu_min, nu_max)
     if unlisted:
-        logger.warning(
-            "[rt] %s absorb in this band and are not in the RT; name them in 'omit_core_molecules' if that is meant",
-            unlisted,
-        )
+        logger.warning("[rt] %s absorb in this band and are not in the RT: their features are missing", unlisted)
     ckd_pack = _exo.load_tables(mols, nu_min, nu_max, molecule_table=profile.get("molecule_table"))
     nu_grid = jnp.asarray(ckd_pack.nu_bands)
     ckd_pack.nu_bands_j = nu_grid
@@ -382,7 +377,6 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
         wl_um=constants.UM_PER_CM / np.asarray(nu_grid),
         p_art_bar=p_art_bar,
         molecules=mols,
-        omit_core_molecules=omitted,
         unlisted_core_molecules=unlisted,
         # Echoes of what the profile resolved to, so a consumer can check them.
         art_ptop_bar=ptop,

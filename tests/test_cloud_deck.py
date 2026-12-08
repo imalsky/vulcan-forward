@@ -56,6 +56,8 @@ CASE = {
 H_SCALE = KB * CASE["T"] / (CASE["mmw"] * M_U * CASE["g"])
 # R1000 bands from below 4.2 um to above 2.9 um.
 MINI_NU0, MINI_BANDS = 2370.0, 400
+# The required absorbers of 2.9-4.2 um. The column holds no gas, so the cloud alone sets the opacity.
+GASES = ["H2O", "CO2", "CH4", "NH3"]
 
 
 @pytest.fixture(scope="module")
@@ -64,12 +66,10 @@ def rt_ins(tmp_path_factory):
 
     With no gas, a miniature table's band grid is all that is read.
     """
-    with miniature_root(tmp_path_factory.mktemp("mini_cloud"), ["H2O"], MINI_BANDS, MINI_NU0):
+    with miniature_root(tmp_path_factory.mktemp("mini_cloud"), GASES, MINI_BANDS, MINI_NU0):
         rt = build_rt_model(
             {
-                "molecules": ["H2O"],
-                # a gas-free column: only the band grid is read
-                "omit_core_molecules": ["CO2", "CO", "CH4", "NH3", "HCN", "H2S", "SO2"],
+                "molecules": GASES,
                 "nu_min": 1e4 / 4.2,
                 "nu_max": 1e4 / 2.9,
                 "art_nlayer": CASE["nlayer"],
@@ -83,7 +83,7 @@ def rt_ins(tmp_path_factory):
         )
     z = jnp.zeros(len(rt.p_art_bar))
     ins = {
-        "vmr": {"H2O": z},
+        "vmr": dict.fromkeys(GASES, z),
         "vmr_h2": z,
         "vmr_he": z,
         "T_art": jnp.full(z.size, CASE["T"]),

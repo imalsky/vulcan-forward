@@ -244,8 +244,8 @@ MOLECULES: dict[str, dict[str, Any]] = {
 # al. 2023; CH4: Bell et al. 2023; NH3: Welbanks et al. 2024; H2S: Fu et al. 2024; HCN is the predicted disequilibrium
 # nitrogen carrier), plus three that reach tens to hundreds of ppm in this engine's own columns: C2H2 in carbon-rich
 # gas, and the sulfur carriers OCS and SO (notes "Opacity: correlated-k on ExoMolOP"). Where a band overlaps one of a
-# molecule's ranges and the molecule is neither in the RT nor named in profile["omit_core_molecules"], build_rt_model
-# refuses a REQUIRED_MOLECULES member and warns for the others. Ranges, um: H2O absorbs across the whole band; for the
+# molecule's ranges and the molecule is not in the RT, build_rt_model refuses a REQUIRED_MOLECULES member and warns
+# for the others. Ranges, um: H2O absorbs across the whole band; for the
 # others, where the R = 100 band-mean cross-section of the ExoMolOP table at 1000 K and 1 mbar is at least 1 % of its
 # 1-15 um peak, rounded outward (tests/test_exomolop.py checks them against the installed tables).
 CORE_MOLECULE_BANDS_UM: dict[str, tuple[tuple[float, float], ...]] = {
@@ -287,7 +287,6 @@ PROFILE_KEYS = frozenset(
         # build_rt_model / build_emis_model (art_ptop_bar also sets the chemistry top)
         "molecules",
         "molecule_table",
-        "omit_core_molecules",
         "nu_min",
         "nu_max",
         "art_nlayer",
@@ -351,15 +350,13 @@ def check_band(nu_min: float, nu_max: float) -> None:
         )
 
 
-def check_core_molecules(molecules: list[str], omitted: list[str], nu_min: float, nu_max: float) -> list[str]:
+def check_core_molecules(molecules: list[str], nu_min: float, nu_max: float) -> list[str]:
     """Refuse a band that needs a required absorber the RT lacks, and return the other core absorbers it lacks.
 
     Parameters
     ----------
     molecules : list of str
         The RT molecule set.
-    omitted : list of str
-        Core molecules left out on purpose (``profile["omit_core_molecules"]``).
     nu_min : float
         Lower band edge, cm^-1.
     nu_max : float
@@ -368,33 +365,26 @@ def check_core_molecules(molecules: list[str], omitted: list[str], nu_min: float
     Returns
     -------
     list of str
-        Core molecules outside ``REQUIRED_MOLECULES`` that absorb in the band and are in neither list, for the caller
-        to report.
+        Core molecules outside ``REQUIRED_MOLECULES`` that absorb in the band and are not in ``molecules``, for the
+        caller to report.
 
     Raises
     ------
     ValueError
-        If ``omitted`` names a molecule that is not core or is in ``molecules``, or if the band overlaps a range of
-        a ``REQUIRED_MOLECULES`` member that is in neither list.
+        If the band overlaps a range of a ``REQUIRED_MOLECULES`` member that is not in ``molecules``.
     """
-    bad = sorted(set(omitted) - set(CORE_MOLECULE_BANDS_UM)) + sorted(set(omitted) & set(molecules))
-    if bad:
-        raise ValueError(
-            f"omit_core_molecules names {bad}: each entry must be a core molecule ({sorted(CORE_MOLECULE_BANDS_UM)}) "
-            "that is not in 'molecules'. Correct the list."
-        )
     lo_um, hi_um = UM_PER_CM / nu_max, UM_PER_CM / nu_min
     missing = {
         m: [r for r in ranges if r[0] < hi_um and r[1] > lo_um]
         for m, ranges in CORE_MOLECULE_BANDS_UM.items()
-        if m not in molecules and m not in omitted
+        if m not in molecules
     }
     required = {m: r for m, r in missing.items() if r and m in REQUIRED_MOLECULES}
     if required:
         raise ValueError(
             f"the band {lo_um:.3g}-{hi_um:.3g} um needs core absorbers that 'molecules' {molecules} lacks: "
             + "; ".join(f"{m} (absorbs at {', '.join(f'{a:g}-{b:g}' for a, b in r)} um)" for m, r in required.items())
-            + ". Add them to 'molecules', or name the ones left out on purpose in 'omit_core_molecules'."
+            + ". Add them to 'molecules'."
         )
     return [m for m, r in missing.items() if r and m not in REQUIRED_MOLECULES]
 

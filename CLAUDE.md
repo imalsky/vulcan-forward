@@ -133,10 +133,10 @@ policy: the project-root `CLAUDE.md`.
   deeper than the table's pressure ceiling, a band outside 1-15 um) and `_validated_layout`, and the temperature-window
   refusals in `_rt_opacity._column_ok` (an error when eager, a NaN spectrum under jit). Rayleigh is on unless the
   profile turns it off (notes "Opacity: correlated-k on ExoMolOP").
-- A core absorber (`constants.CORE_MOLECULE_BANDS_UM`) is in the RT wherever the band overlaps its ranges, or the
-  profile names it in `omit_core_molecules`: a `REQUIRED_MOLECULES` member is refused otherwise, the others warned
-  about and echoed. Never make the engine fill that list in, and change a set or a range only with the table test and
-  a measured reason (notes "Opacity: correlated-k on ExoMolOP").
+- A core absorber (`constants.CORE_MOLECULE_BANDS_UM`) is in the RT wherever the band overlaps its ranges: a missing
+  `REQUIRED_MOLECULES` member is refused, the others warned about and echoed. No profile key leaves one out: a column
+  without a required gas lists it at zero mixing ratio. Never make the engine fill that list in, and change a set or a
+  range only with the table test and a measured reason (notes "Opacity: correlated-k on ExoMolOP").
 - Mixtures use random-overlap resort-rebin in `ckd.overlap`: keep it despite its jumps where pairwise sums swap order
   (notes "Do not retry"). It is non-associative, so `_fold_wo` keeps the zero folded in the exact naive order.
 - Emission runs `_run_emis_ckd_linsap`, never `ArtEmisPure.run_ckd`, and `ibased_linsap`, never `ibased`. The

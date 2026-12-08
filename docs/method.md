@@ -117,8 +117,9 @@ tens to hundreds of ppm in this model's own columns. `constants.CORE_MOLECULE_BA
 lists where each absorbs: H2O everywhere, the others where the table's R = 100 band-mean cross-section at 1000 K and
 1 mbar is at least 1 % of its peak. Where the band overlaps a molecule's range and the molecule is not in the RT, the
 build refuses H2O, CO2, CO, CH4 and NH3 (`constants.REQUIRED_MOLECULES`) and warns for the other six, which depend
-on the planet; the warned names come back as `unlisted_core_molecules` for the consumer to report. A caller that
-leaves one out on purpose names it in `omit_core_molecules`. A molecule outside the core set may be left out freely.
+on the planet; the warned names come back as `unlisted_core_molecules` for the consumer to report. No setting leaves
+a required one out: a column that holds none of it lists the molecule at zero mixing ratio. A molecule outside the
+core set may be left out freely.
 
 ### Fetching tables
 

@@ -298,20 +298,18 @@ def test_the_data_root_follows_the_environment_from_a_relocated_install(tmp_path
 
 
 def test_a_required_absorber_is_refused_and_the_others_are_reported():
-    """Over 2.9-5.2 um a list without NH3 is refused; the other core absorbers are reported unless the caller names
-    them.
-    """
+    """Over 2.9-5.2 um a list without NH3 is refused, and the other core absorbers it lacks are reported."""
     from vulcan_forward import constants
 
     band = (1923.0, 3450.0)
     with pytest.raises(ValueError, match=r"needs core absorbers.*NH3 \(absorbs at 2.7-3.3, 5.1-15 um\)\. Add"):
-        constants.check_core_molecules(["H2O", "CO2", "CO", "CH4"], [], *band)
+        constants.check_core_molecules(["H2O", "CO2", "CO", "CH4"], *band)
     five = ["H2O", "CO2", "CO", "CH4", "NH3"]
     rest = ["HCN", "H2S", "SO2", "C2H2", "OCS", "SO"]
-    assert constants.check_core_molecules(five, [], *band) == rest
-    assert constants.check_core_molecules(five, ["HCN"], *band) == rest[1:]
-    assert constants.check_core_molecules([*five, *rest], [], *band) == []
-    assert constants.check_core_molecules(["H2O", "CH4", "NH3"], [], 4280.0, 4360.0) == ["H2S"]  # 2.29-2.34 um
+    assert constants.check_core_molecules(five, *band) == rest
+    assert constants.check_core_molecules([*five, "HCN"], *band) == rest[1:]
+    assert constants.check_core_molecules([*five, *rest], *band) == []
+    assert constants.check_core_molecules(["H2O", "CH4", "NH3"], 4280.0, 4360.0) == ["H2S"]  # 2.29-2.34 um
 
 
 def test_the_fixed_values_can_be_stored_in_a_run_record():
