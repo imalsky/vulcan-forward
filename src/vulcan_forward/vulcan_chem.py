@@ -154,6 +154,11 @@ def _check_overrides(profile: Profile) -> dict[str, Any]:
             "cfg_overrides sets 'runtime' without 'dt_max': vulcan3 derived dt_max from the config file's runtime when "
             "it loaded the file, so it would not follow. State dt_max too."
         )
+    if "para_warm" in overrides and "para_anaTP" not in overrides:
+        raise ValueError(
+            "cfg_overrides sets 'para_warm' without 'para_anaTP': vulcan3 derived para_anaTP from the config file's "
+            "para_warm when it loaded the file, so it would not follow. State para_anaTP too."
+        )
     return overrides
 
 
@@ -202,6 +207,9 @@ def _configured_cfg(profile: Profile) -> Any:
             + "; ".join(f"{k} ({_CHEMISTRY_KEYS[k]})" for k in missing)
             + "."
         )
+    unset = [k for k in ("use_photo", "yconv_cri") if k not in profile]
+    if unset:
+        raise ValueError(f"profile is missing {unset}, which have no default: state the case's values.")
     select_network(profile["network"], profile["atom_list"])
     import vulcan3
 
@@ -211,7 +219,7 @@ def _configured_cfg(profile: Profile) -> Any:
     cfg.network = str(profile["network"])
     cfg.atom_list = _atom_names(profile["atom_list"])
     cfg.use_print_prog = False
-    cfg.use_photo = bool(profile["use_photo"])
+    cfg.use_photo = vulcan3.validate_overrides({"use_photo": profile["use_photo"]})["use_photo"]
     cfg.yconv_cri = float(profile["yconv_cri"])
     # is not None: count_min=0 and yconv_min=0 are legitimate values.
     for key, cast in _OPTIONAL_CFG_KEYS.items():
@@ -369,7 +377,8 @@ def build_chem_model(
     -----
     The helpers it calls raise ``ValueError`` on an unknown key, unsupported T-dependent cross sections, a condensing
     species with no reaction, or, with photochemistry on, a star the case does not state or whose radius is not the
-    RT's. Condensation with ``use_sat_surfaceH2O``, which a live T(P) does not rebuild, raises ``NotImplementedError``.
+    RT's ``rstar_cm``, when the profile states it. Condensation with ``use_sat_surfaceH2O``, which a live T(P) does not
+    rebuild, raises ``NotImplementedError``.
     """
     t0 = time.time()
     constants.check_profile_keys(profile)

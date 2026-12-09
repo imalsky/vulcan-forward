@@ -189,6 +189,8 @@ def test_inputs_that_would_be_ignored_are_refused(runs):
         ),
         ({"cfg_overrides": {"nz": 30}}, "at the top level of the profile and again in cfg_overrides"),
         ({"cfg_overrides": {"runtime": 1.0e20}}, "'runtime' without 'dt_max'"),
+        ({"cfg_overrides": {"para_warm": [0.0] * 6}}, "'para_warm' without 'para_anaTP'"),
+        ({"use_photo": "False"}, "use_photo='False' must be true or false"),
         ({"cfg_overrides": {"network": "thermo/NCHO_photo_network.txt"}}, "freezes at its first import"),
         ({"rp_cm": 9.1e9, "gs_cgs": 4220.0}, "the chemistry and the RT describe different planets"),
         ({"use_photo": True, "rstar_cm": 7.0e10}, "the chemistry and the RT describe different stars"),

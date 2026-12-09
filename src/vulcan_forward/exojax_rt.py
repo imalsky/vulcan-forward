@@ -298,6 +298,9 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     t0 = time.time()
     constants.check_profile_keys(profile)
     _require_positive(profile, *_RT_KEYS)
+    unset = [k for k in ("molecules", "nu_min", "nu_max", "art_nlayer") if k not in profile]
+    if unset:
+        raise ValueError(f"profile is missing {unset}, which have no default: state the case's values.")
     mols = list(profile["molecules"])
     from vulcan_forward import exomolop as _exo
 
