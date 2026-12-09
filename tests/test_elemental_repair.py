@@ -63,3 +63,10 @@ def test_the_warm_guess_applies_only_the_composition_increments():
     # N2 is a metal and nothing else: its factor is e^(lnZ - lnZ_ref) alone
     ratio = with_refs[:, SIDX["N2"]] / Y0[:, SIDX["N2"]]
     np.testing.assert_allclose(ratio, np.exp(0.6), rtol=1e-14, atol=0.0)
+
+
+def test_a_network_that_carries_an_element_with_no_repair_species_is_refused():
+    """An element the repair cannot adjust would keep its baseline ratio whatever theta asks: refuse the network."""
+    sidx = {("NH3" if sp == "N2" else sp): i for sp, i in SIDX.items()}
+    with pytest.raises(ValueError, match=r"the network carries \['N'\] but none of their repair species"):
+        _build_elemental(_compo(), sidx, Y0, len(SPECIES))
