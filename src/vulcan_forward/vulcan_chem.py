@@ -219,6 +219,7 @@ def _configured_cfg(profile: Profile) -> Any:
     cfg.network = str(profile["network"])
     cfg.atom_list = _atom_names(profile["atom_list"])
     cfg.use_print_prog = False
+    # read as load_config reads a flag: 0 / 1 become bools and the string "False" is refused, where bool() says true
     cfg.use_photo = vulcan3.validate_overrides({"use_photo": profile["use_photo"]})["use_photo"]
     cfg.yconv_cri = float(profile["yconv_cri"])
     # is not None: count_min=0 and yconv_min=0 are legitimate values.
@@ -375,10 +376,11 @@ def build_chem_model(
 
     Notes
     -----
-    The helpers it calls raise ``ValueError`` on an unknown key, unsupported T-dependent cross sections, a condensing
-    species with no reaction, or, with photochemistry on, a star the case does not state or whose radius is not the
-    RT's ``rstar_cm``, when the profile states it. Condensation with ``use_sat_surfaceH2O``, which a live T(P) does not
-    rebuild, raises ``NotImplementedError``.
+    The helpers it calls raise ``ValueError`` on an unknown key, a missing ``use_photo`` or ``yconv_cri``, a
+    ``use_photo`` that is not a flag, unsupported T-dependent cross sections, a condensing species with no reaction, a
+    network whose element has no repair species, or, with photochemistry on, a star radius that is not the profile's
+    ``rstar_cm`` (checked when the profile states it). A config file that omits a key is refused by vulcan3.
+    Condensation with ``use_sat_surfaceH2O``, which a live T(P) does not rebuild, raises ``NotImplementedError``.
     """
     t0 = time.time()
     constants.check_profile_keys(profile)

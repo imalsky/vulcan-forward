@@ -291,9 +291,9 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     Raises
     ------
     ValueError
-        On an unknown key, a bad grid or anchor, an uncovered band, a band that lacks a required core absorber, or
-        missing geometry. A missing k-table or CIA table
-        raises ``FileNotFoundError``, and a molecule with no entry in the molecule table ``KeyError``.
+        On an unknown key, a missing or non-positive required setting, a bad grid or anchor, an uncovered band, or a
+        band that lacks a required core absorber. A missing k-table or CIA table raises ``FileNotFoundError``, and a
+        molecule with no entry in the molecule table ``KeyError``.
     """
     t0 = time.time()
     constants.check_profile_keys(profile)
