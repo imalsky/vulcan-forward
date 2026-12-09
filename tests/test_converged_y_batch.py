@@ -238,6 +238,14 @@ def test_the_cold_seed_reads_the_run_config():
     np.testing.assert_allclose(o_to_h[0.5] / o_to_h[0.0], 0.5, rtol=1e-6)
 
 
+@pytest.mark.parametrize("key", ["use_photo", "yconv_cri"])
+def test_a_profile_that_leaves_out_a_chemistry_setting_is_refused(key):
+    """Neither has a default: without the refusal a missing one is a bare KeyError after the network is frozen."""
+    profile = {k: v for k, v in PROFILE.items() if k != key}
+    with pytest.raises(ValueError, match=rf"profile is missing \['{key}'\], which have no default"):
+        vulcan_chem._configured_cfg(profile)
+
+
 @pytest.mark.usefixtures("runs")  # vulcan3 is imported on this module's network
 def test_a_case_config_that_omits_a_key_is_refused(tmp_path):
     """vulcan3 fills no key of a case's config file: a file without the star is refused, and cfg_overrides does not

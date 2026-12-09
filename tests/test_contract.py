@@ -95,9 +95,11 @@ def test_geometry_is_required_not_wasp39b(monkeypatch):
     profile = {"molecules": ["H2O"], "nu_min": 2000.0, "nu_max": 3000.0, "art_nlayer": 20, "gs_cgs": 422.0}
     with pytest.raises(ValueError, match=r"missing \['rp_cm', 'rstar_cm', 'p_ref_bar', 'art_pbtm_bar'\], which have"):
         exojax_rt.build_rt_model(profile)
-    # a complete profile passes
+    # a complete geometry passes, and the molecule and grid keys are then refused by name
     full = {"rp_cm": 9.1e9, "gs_cgs": 422.0, "rstar_cm": 6.5e10, "p_ref_bar": 1.0e-3, "art_pbtm_bar": 10.0}
     exojax_rt._require_positive(full, *exojax_rt._RT_KEYS)
+    with pytest.raises(ValueError, match=r"missing \['molecules', 'nu_min', 'nu_max', 'art_nlayer'\], which have"):
+        exojax_rt.build_rt_model(full)
 
 
 def test_import_order_guard_is_documented_and_live():
