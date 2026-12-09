@@ -20,9 +20,9 @@ dependencies = [
     # which has no wheel past 3.10 and fails to build, so 3.11 and 3.12
     # installs break. 0.16.3 requires vaex only below 3.11.
     "radis<0.17",
-    # >=0.20.0: the equilibrium seed and element vector take the run config,
-    # which the cold seed passes (sequestered_frac replaces O_sequestered_frac).
-    "vulcan3>=0.20.0",
+    # >=0.21.0: load_config refuses a config file that omits a key, which the engine relies on in place of
+    # its own check of the star keys; the seed functions take the run config (0.20.0).
+    "vulcan3>=0.21.0",
     # Core, not an extra: every consumer reads ExoMolOP HDF5 k-tables; the
     # import stays function-local, so the package imports without data.
     "h5py>=3.9",

@@ -9,7 +9,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 ## Current state
 
 - Version 0.35.0 (on `main`, not released): 0.34.0 without the `omit_core_molecules` profile key and the `omitted`
-  argument of `constants.check_core_molecules`, a breaking interface change ("Opacity: correlated-k on ExoMolOP").
+  argument of `constants.check_core_molecules`, a breaking interface change ("Opacity: correlated-k on ExoMolOP"),
+  with the profile keys refused by name when absent ("Import order, profile keys and refusals") and floor
+  `vulcan3>=0.21.0`.
   0.34.0 (`f0748ae`, tag `v0.34.0`, on TestPyPI): 0.33.0 plus the cold seed passing the run config to
   vulcan3's equilibrium seed and element vector, floor `vulcan3>=0.20.0`. 0.33.0: 0.32.0 without `kzz_mode`, `kzz_p_ref_bar`, `ChemParams.kzz_slope` and the `co_mode` proxy, floor
   `vulcan3>=0.19.0`. 0.32.0: 0.31.1 plus `warm_start_ok`, the solve's own start test with no solve, so a
@@ -25,8 +27,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   shape", "Geometry and anchors", "Opacity: correlated-k on ExoMolOP"). 0.29.0
   (`801f7e7`, tag `v0.29.0`): no build-time warm-up solve, `co_mode` default `fixed_O`,
   the emission anchor a constant.
-- Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.20.0` (the seed
-  functions that take the run config),
+- Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a
+  config file that omits a key),
   `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`.
 - Consumers: vulcan-retrieval floors `>=0.35.0` and its `requirements-hpc.txt` pins that version's commit;
   jwst-transit-authority (the planner) floors `>=0.33.0` and pins `afa6f98` in `deploy/pins.env`. It sends no
