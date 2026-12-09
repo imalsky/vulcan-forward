@@ -59,8 +59,9 @@ policy: the project-root `CLAUDE.md`.
 - The molecule table is injectable (`profile['molecule_table']`): never tell a consumer to edit a constant inside the
   engine.
 - A case states its own settings (`oracle.md` "A well-behaved library"): `build_chem_model` needs `network`,
-  `atom_list` and `vulcan_cfg_name`; `build_rt_model` needs `rp_cm`, `gs_cgs`, `rstar_cm`, `p_ref_bar` and
-  `art_pbtm_bar`. Never add a default planet, network or column. A fixed number is a named constant in
+  `atom_list`, `vulcan_cfg_name`, `use_photo` and `yconv_cri`; `build_rt_model` needs `molecules`, `nu_min`, `nu_max`,
+  `art_nlayer`, `rp_cm`, `gs_cgs`, `rstar_cm`, `p_ref_bar` and `art_pbtm_bar`. Never add a default planet, network or
+  column. A fixed number is a named constant in
   `constants.py` with its unit and reason, under that file's four headings; a setting stated twice, or where it cannot
   act, is refused (notes "Import order, profile keys and refusals").
 - A case's vulcan3 config file is complete: vulcan3 refuses a file that omits a key, so no planet, star or solver

@@ -100,28 +100,31 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   own conftest names its one network, because a few tests reach vulcan3 through a helper before any model is built.
 - `vulcan_chem` sets jax x64 before any exojax import, and a late arrival raises
   (`test_import_order_guard_is_documented_and_live`).
-- No default stands in for a case (0.31.0): `build_chem_model` requires `network`, `atom_list` and `vulcan_cfg_name`
-  (it loaded the WASP-39 b config when none was named); `build_rt_model` requires `art_pbtm_bar` and `p_ref_bar` beside
-  the planet geometry (7 bar and 1 mbar were WASP-39 b's). In-range outputs are bitwise unchanged with the keys
-  stated: 29 arrays (four chemistry columns with and without photochemistry, transmission with and without Rayleigh,
-  cloud and deck, leave-one-out, a T jvp, emission and eclipse flux) on the real tables [M, daw CPU].
+- No default stands in for a case (0.31.0): `build_chem_model` requires `network`, `atom_list` and `vulcan_cfg_name` (it
+  loaded the WASP-39 b config when none was named); `build_rt_model` requires `art_pbtm_bar` and `p_ref_bar` beside the
+  planet geometry (7 bar and 1 mbar were WASP-39 b's). A profile also states `use_photo`, `yconv_cri`, `molecules`,
+  `nu_min`, `nu_max` and `art_nlayer`: each is refused by name when absent. In-range outputs are bitwise unchanged with
+  the keys stated: 29 arrays (four chemistry columns with and without photochemistry, transmission with and without
+  Rayleigh, cloud and deck, leave-one-out, a T jvp, emission and eclipse flux) on the real tables [M, daw CPU].
 - A setting stated twice or where it cannot act is refused: a top-level key repeated in `cfg_overrides` (the override
-  won silently), `network` or `atom_list` in `cfg_overrides` (frozen at import) and `runtime` there without `dt_max`
-  (vulcan3 derives `dt_max` from the file's `runtime` at load, so it did not follow). A `yconv_min` override still
-  leaves vulcan3's derived photolysis-switch threshold unchanged ("Known and deliberately untracked"):
-  jwst-transit-authority relies on it. `vulcan3.validate_overrides` returns the overrides with 0/1 flags as bools (and
-  refuses other non-bool flags); the build applies that copy, so `use_solar: 1` means on, as in a config file. The cold
-  seed takes the run's config (`use_photo`, `sequestered_frac`), not vulcan3's process default.
+  won silently), `network` or `atom_list` in `cfg_overrides` (frozen at import), `runtime` there without `dt_max` and
+  `para_warm` there without `para_anaTP` (vulcan3 derives `dt_max` from the file's `runtime` and `para_anaTP` from its
+  `para_warm` at load, so neither follows an override). A `yconv_min` override still leaves vulcan3's derived
+  photolysis-switch threshold unchanged ("Known and deliberately untracked"): jwst-transit-authority relies on it.
+  `vulcan3.validate_overrides` returns the overrides with 0/1 flags as bools (and refuses other non-bool flags); the
+  build applies that copy, so `use_solar: 1` means on, as in a config file; the profile's `use_photo` goes through the
+  same call, so the string "False" is refused, not read as true. The cold seed takes the run's config (`use_photo`,
+  `sequestered_frac`), not vulcan3's process default.
 - One planet: `G Mp` of the vulcan3 config (after overrides) and `gs_cgs rp_cm^2` of the profile must agree to
   `constants.GM_MATCH_RTOL`, 2 % (the maintainer decided). The shipped WASP-39 b pair agrees to 3e-6 [M]. A retrieval
   that samples the RT mass is checked at its base values only.
-- One star, with photochemistry on: the case's vulcan3 config file states `r_star`, `orbit_radius` and `sflux_file`,
-  as it states every key (vulcan3 refuses a file that omits one, so the engine's own check of the three star keys is
-  gone; `cfg_overrides` replaces a value, it does not supply a missing key). `r_star` times vulcan3's `r_sun` (6.957e10 cm, the factor in the photolysis flux) must agree with `rstar_cm` to
-  `constants.RSTAR_MATCH_RTOL`, 1 %; a profile with no `rstar_cm` is not compared. With photochemistry off vulcan3
-  reads none of the three (`load_stellar_flux` and `read_sflux` sit behind `use_photo`), so nothing is required. Every
-  shipped case agrees exactly: the WASP-39 b retrieval runs (0.932), the six survey cases and the tool [M]. 1 % cannot
-  separate two published radii of one star (WASP-39: 0.932 and 0.939 R_Sun, 0.75 % apart) [I].
+- One star, with photochemistry on: the case's vulcan3 config file states `r_star`, `orbit_radius` and `sflux_file`, as
+  it states every key (vulcan3 refuses a file that omits one; `cfg_overrides` replaces a value, it does not supply a
+  missing key). `r_star` times vulcan3's `r_sun` (6.957e10 cm, the factor in the photolysis flux) must agree with
+  `rstar_cm` to `constants.RSTAR_MATCH_RTOL`, 1 %; a profile with no `rstar_cm` is not compared. With photochemistry off
+  vulcan3 reads none of the three (`load_stellar_flux` and `read_sflux` sit behind `use_photo`), so nothing is required.
+  Every shipped case agrees exactly: the WASP-39 b retrieval runs (0.932), the six survey cases and the tool [M]. 1 %
+  cannot separate two published radii of one star (WASP-39: 0.932 and 0.939 R_Sun, 0.75 % apart) [I].
 - The start column is checked after the elemental repair (`_chem_model._physical_start`): a repair factor at or below
   zero, or a negative or non-finite density, is an error when eager and a NaN column under jit, which comes back
   uncertified. Without the check a warm start with one negative density froze vulcan3 at `dt_min` in 132 s
@@ -142,7 +145,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   geometry, out-of-grid anchor, clamped chemistry top or bottom, an absent CIA table (exojax would fetch it behind a
   downloader that swallows failures), CIA span, `art_pbtm_bar`
   deeper than the table's 100 bar ceiling, unknown profile key,
-  repeated molecule, an unstated or mismatched star, a non-empty `T_cross_sp`. The last because `_prep` leaves the
+  repeated molecule, a mismatched star, a non-empty `T_cross_sp`. The last because `_prep` leaves the
   T-dependent cross sections at the baseline; no shipped config sets it. The engine keeps room-temperature cross
   sections, as VULCAN 2 does (the maintainer decided): its hot-Jupiter configs leave `T_cross_sp = []` (`vulcan_cfg.py`,
   `cfg_examples/vulcan_cfg_HD189.py`, `cfg_HD189.txt`, `cfg_HD209.txt`); only the Earth example sets a list.
@@ -471,7 +474,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   box over six W39b profiles: CO-only minimum factor <= 0 at 10-26 of 49 points; with the
   group 0/49, smallest factor 0.94, ratios exact to 3.0e-15 at 3 passes (4-6 passes no
   better) [M]. Every negative point sat where stage 1 already exhausted `count_max`, so
-  the fix rescued no draw there.
+  the fix rescued no draw there. A network that carries an element with none of its repair species is refused at the
+  build.
 - `co_bz_margin(y)` is the fixed-O seed map's positivity margin; the planner gates its AD
   dlnCO on it.
 - `s_o`, ln of the S/O multiple, is an optional entry of the positional layout
