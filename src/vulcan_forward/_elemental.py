@@ -114,22 +114,15 @@ def _build_elemental(compo: np.ndarray, sidx: dict[str, int], y0_np: np.ndarray,
     o_only_mask = jnp.asarray(
         ((compo[:, constants.ATOM_COLS["O"]] > 0) & (compo[:, constants.ATOM_COLS["C"]] == 0)).astype(np.float64)
     )
-    elem_pairs = [
-        (e, tuple(sp for sp in sps if sp in sidx))
-        for e, sps in constants.ELEMENTAL_REPAIR
-        if any(sp in sidx for sp in sps) and compo[:, constants.ATOM_COLS[e]].sum() > 0
-    ]
-    unrepaired = [
-        e
-        for e, sps in constants.ELEMENTAL_REPAIR
-        if compo[:, constants.ATOM_COLS[e]].sum() > 0 and not any(sp in sidx for sp in sps)
-    ]
+    present = [(e, sps) for e, sps in constants.ELEMENTAL_REPAIR if compo[:, constants.ATOM_COLS[e]].sum() > 0]
+    unrepaired = [e for e, sps in present if not any(sp in sidx for sp in sps)]
     if unrepaired:
         raise ValueError(
             f"the network carries {unrepaired} but none of their repair species "
             f"({dict(constants.ELEMENTAL_REPAIR)}), so their theta targets cannot be met. Use a network that has "
             "them, or extend constants.ELEMENTAL_REPAIR."
         )
+    elem_pairs = [(e, tuple(sp for sp in sps if sp in sidx)) for e, sps in present]
     _elem_cols = [constants.ATOM_COLS["H"]] + [constants.ATOM_COLS[e] for e, _ in elem_pairs]
     # (ni, 1 + nrep) atoms per molecule, for H and the elements present.
     E_np = np.asarray(compo[:, _elem_cols], dtype=np.float64)
