@@ -28,7 +28,8 @@ policy: the project-root `CLAUDE.md`.
 - Install editable: as a root uv workspace member (`uv sync` in `VULCAN_Project/`) or standalone with `pip install
   --no-deps -e .`.
 - Data: set `$VULCAN_FORWARD_DATA` (or call `paths.set_data_root`). Fetch k-tables once, offline: `python -m
-  vulcan_forward.fetch_exomolop --molecules H2O,CO2,...`.
+  vulcan_forward.fetch_exomolop --molecules H2O,CO2,...`. Build a condensate table once, offline: `python -m
+  vulcan_forward.fetch_aerosol --species SiO2_alpha,... --ln-sigma <width>`.
 - Use: pass one profile dict to `build_chem_model`, `build_rt_model` and `build_emis_model` (import order under Rules).
   The profile names the chemistry (`network`, `atom_list`, `vulcan_cfg_name`) and the column (`art_pbtm_bar`,
   `p_ref_bar`, the planet geometry): none has a default.
@@ -124,7 +125,12 @@ policy: the project-root `CLAUDE.md`.
 ### Opacity and radiative transfer
 
 - Opacity is correlated-k over the published ExoMolOP tables, the only path: there is no opacity-mode key, and the
-  removed line-by-line and Mie keys raise (notes "Opacity: correlated-k on ExoMolOP").
+  removed line-by-line and `mie_*` keys raise (notes "Opacity: correlated-k on ExoMolOP").
+- The aerosol is a band-mean continuum from a table built offline, in transmission only (`docs/method.md` "Aerosol";
+  notes "Aerosol"). `<root>/aerosol/` holds the tables. The case states the species and the size-distribution width
+  (`aerosol`, `aerosol_ln_sigma`): never read the width from the table alone, never build a table at run time, and
+  never clamp a radius to the table. Do not add a vertical cloud structure or a second table format without the
+  maintainer's decision: the term is a nuisance opacity (`oracle.md`).
 - exojax and exo_k are oracles only (`tests/test_ckd.py`, `tests/test_exomolop.py`); run exo_k in a throwaway venv,
   never the jax env.
 - The fetcher takes the principal isotopologue, its natural-abundance file where one exists, on the engine's band grid

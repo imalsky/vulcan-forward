@@ -8,7 +8,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.35.0 (on `main`, not released): 0.34.0 without the `omit_core_molecules` profile key and the `omitted`
+- Version 0.36.0 (on `main`, not released): 0.35.0 plus the aerosol continuum, a condensate's Mie extinction from a
+  table built offline, with the profile keys `aerosol` and `aerosol_ln_sigma` and the `aerosol` argument of the two
+  transmission functions ("Aerosol"). Nothing else moves: a profile without the keys builds the 0.35.0 model.
+  0.35.0: 0.34.0 without the `omit_core_molecules` profile key and the `omitted`
   argument of `constants.check_core_molecules`, a breaking interface change ("Opacity: correlated-k on ExoMolOP"),
   with the profile keys refused by name when absent ("Import order, profile keys and refusals") and floor
   `vulcan3>=0.21.0`.
@@ -30,7 +33,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a
   config file that omits a key),
   `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`.
-- Consumers: vulcan-retrieval floors `>=0.35.0` and its `requirements-hpc.txt` pins that version's commit;
+- Consumers: vulcan-retrieval floors `>=0.36.0` and its `requirements-hpc.txt` pins that version's commit;
   jwst-transit-authority (the planner) floors `>=0.33.0` and pins `afa6f98` in `deploy/pins.env`. It sends no
   `omit_core_molecules`, so it runs on either engine.
 - Production: the WASP-39b baseline v2 nautilus run used `d26e9d3` (0.28.0, tag
@@ -252,6 +255,57 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   isothermal column the transit radius is within 0.5 H of R(P_deck), band-independent to
   the last bit, and a deck three decades below the grid reproduces the deck-free spectrum
   bitwise.
+
+## Aerosol
+
+- What it is: one condensate's Mie extinction as a band continuum, two free numbers (log10 mass mixing ratio, log10
+  median radius), uniformly mixed, transmission only (`docs/method.md` "Aerosol"). The maintainer decided it, for the
+  8-12 um silicate and quartz features of MIRI spectra, which a power law or a grey deck cannot draw. It replaces
+  nothing: the power law and the deck stay.
+- Why a table and not the removed Mie deck: that deck computed Mie inside exojax on the sampled line-by-line grid and
+  was refused under correlated-k ("Superseded designs"). A condensate's extinction is smooth across an R = 1000 band,
+  so a band mean adds to every g-ordinate exactly as the power law does, with no new RT path.
+- Band centre against band mean, on the installed tables and the engine's 2706 bands, maximum over the 81 median
+  radii [M]: SiO2_alpha 1.15e-2 (in 5.3-8 um; 4.7e-4 in 8-12 um), MgSiO3 5.9e-3 (in 1-5.3 um), Mg2SiO4 2.7e-3;
+  medians 7e-7 to 1e-6. The band mean is used, so this error is not in the model.
+- The Mie series: against an independent evaluation with scipy's spherical Bessel functions, 1e-9 or better for
+  x from 0.06 to 1e4 at five refractive indices, weakly absorbing large spheres included; against four MIEV0 test
+  cases, within their six decimals [M] (`tests/test_aerosol.py`). The start of the downward recurrence matters: BHMIE's
+  fixed 15 orders above max(x, |mx|) left 2.4e-5 to 1.3e-4 in Q_ext for m = 1.33 + 1e-5i at x = 100 to 1e4 [M]; the
+  margin 16 + 8 |mx|^(1/3) removes it. Series against the small-x expansion at the switch x = 0.05: 2e-6 to 7e-5,
+  largest for m = 1.45 + 1e-6i [M].
+- Table grid, measured on SiO2_alpha at ln_sigma 0.5 [M]: 16 against 8 radius substeps per node, 2.5e-3 maximum
+  (median 1e-5); wavelength resolution 6000 against 2000, 2.2e-3 maximum (median 2e-7); the size average over 5 sigma
+  against 7 sigma, 2.1e-2 (grains of 0.001 um at 1 um, where Rayleigh scattering weights the integrand by r^6 and its
+  peak sits 6 sigma^2 above the median); 7 sigma against 10 sigma, 2.1e-5. The table uses 8 substeps, R = 2000 and
+  7 sigma.
+- In the RT [M]: a synthetic table that is a power law in wavelength and radius gives the spectrum of exojax's
+  power-law cloud to 2.2e-9 in depth, against a 4.3e-3 slope signal, at a node and between nodes; the test fails
+  with the table's wavelength axis unreversed and with the radius interpolation removed.
+- On the real tables to 12 um (isothermal 1100 K column, 14 gases, ln_sigma 0.5, X = 1e-5) [M]: with 0.01 um grains
+  SiO2_alpha adds 688 ppm at 8.3-9.0 um and 12 ppm at 6-7.5 um; MgSiO3 adds 488 ppm and Mg2SiO4 591 ppm at
+  9.3-10.5 um. With 3.2 um grains all three are grey, 120 to 670 ppm between 3 and 12 um. A band to 12 um with those
+  14 gases builds in 5 s and peaks at 6.2 GiB on a laptop CPU [M].
+- Against another code [M]: for MgSiO3 with Virga's own refractive index and single radii, this series is within
+  2.5e-4 of Virga's `.mieff` for r <= 0.005 um and within 9e-4 (median) for r >= 3.7 um; Virga is 2-3 % higher at
+  0.07-0.27 um, which its 6-point average over each radius bin would give [I].
+- Sources and choices. Refractive indices: the compilation of Kitzmann & Heng (2018) at one pinned commit, each file
+  hash-checked. Virga's archive has no SiO2 and 196 wavelengths, too coarse for a band mean. PyMieScatt, which exojax
+  would use, does not import on scipy 1.17 (`scipy.integrate.trapz` is gone), so the series is the engine's own,
+  numpy only. The quartz file is the 928 K measurement of Zeidler et al. (2013), the temperature nearest the
+  atmospheres fitted; the amorphous sol-gel silicates are Jäger et al. (2003). Another polymorph is another species
+  name and another table. Densities are exojax 2.6.0's (`condensate_substance_density`, citing Lodders & Fegley 1998)
+  [I: the cited table was not opened]; kappa scales as 1 / density, so a density only rescales the fitted amount.
+- The width `aerosol_ln_sigma` is the case's and has no default: the build refuses a table of another width. 0.5 is
+  the width of the installed tables; no measurement here prefers a value.
+- Build time [M]: 89 to 105 s a species on a laptop CPU, 3.8 MB each. Two builds of one table need not be bitwise
+  equal: a rebuild after `r * 1e-4` became `r / UM_PER_CM` differs by at most 1.1e-15 relative, in 64 % of the entries
+  [M, three species]. A consumer that hashes the file (vulcan-retrieval's run target) binds a run to one built file.
+- The table's grids, the densities and the two Mie settings are constants (`constants.py`), so `fixed_values()` hands
+  them to a consumer's run record; the table file itself is outside git, and a consumer that binds its run to the
+  data hashes the file (vulcan-retrieval does).
+- Not done: the term in emission (the solver is pure absorption, so `build_emis_model` refuses a column that carries
+  an aerosol); a cloud top or base; a second material in one run.
 
 ## RT speed (speed2_rt)
 
@@ -614,7 +668,9 @@ per-theta re-anchoring stay; the other items stay live as model choices.
 ## Superseded designs
 
 - Sampled line-by-line opacity and the Mie cloud deck: wrong contrast below
-  R = 700,000 ("Opacity: correlated-k on ExoMolOP"). Removed in 0.11.0, `db94d6e`.
+  R = 700,000 ("Opacity: correlated-k on ExoMolOP"). Removed in 0.11.0, `db94d6e`. The deck computed Mie
+  inside exojax on the sampled grid; the aerosol continuum of 0.36.0 is a different design, a band-mean table
+  ("Aerosol").
 - Interim HITRAN-built correlated-k mode (`opacity_mode="ckd"`, 0.6.0-0.7.x): right
   machinery (32 ppm rms vs R = 700,000), wrong line data. Removed in 0.8.0, `773837e`.
 - Radius anchored at the 7 bar RT grid bottom: depth 26,754 vs 21,381 ppm on W39b.
@@ -667,7 +723,7 @@ per-theta re-anchoring stay; the other items stay live as model choices.
 
 - Sampled line-by-line below R = 700,000: wrong contrast, non-convergent with more points
   ("Opacity: correlated-k on ExoMolOP"); its keys (`nu_pts`, `broadening`,
-  `dit_grid_resolution`, `mie_*`) raise.
+  `dit_grid_resolution`, `mie_*`) raise. This does not cover the aerosol continuum ("Aerosol").
 - HITRAN line data in any mode; `broadening="h2he"` cannot fix H2O (no H2/He widths).
 - Guessing ExoMolOP URLs: 404s; walk the page levels (the site also 403s a default urllib
   user agent).
