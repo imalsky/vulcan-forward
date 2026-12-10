@@ -12,6 +12,15 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 __all__ = [
+    "AEROSOL_DENSITY_G_CM3",
+    "AEROSOL_LOG10_R_MAX_UM",
+    "AEROSOL_LOG10_R_MIN_UM",
+    "AEROSOL_LOG10_R_STEP",
+    "AEROSOL_RADIUS_SUBSTEPS",
+    "AEROSOL_RESOLUTION",
+    "AEROSOL_WINDOW_SIGMA",
+    "AEROSOL_WL_MAX_UM",
+    "AEROSOL_WL_MIN_UM",
     "ART_PTOP_BAR",
     "ATOMIC_MASSES",
     "ATOMIC_MASS_TOL_G_MOL",
@@ -33,6 +42,9 @@ __all__ = [
     "KZZ_P_REF_BAR",
     "K_B_CGS",
     "K_FLOOR",
+    "MIE_START_MARGIN",
+    "MIE_START_MARGIN_CBRT",
+    "MIE_X_SERIES_MIN",
     "MOLECULES",
     "M_U_CGS",
     "PROFILE_KEYS",
@@ -157,6 +169,27 @@ ELEMENTAL_REPAIR = (("He", ("He",)), ("O", ("H2O",)), ("C", ("CO", "CH4")), ("N"
 # Renormalize-and-repair passes: one takes a warm guess's 1e-1 residual to 1e-10, two reach machine precision.
 ELEMENTAL_REPAIR_ITERS = 3
 
+# The aerosol: bulk density, g cm^-3, by species. The name is the file stem in the optical-constant compilation of
+# Kitzmann & Heng (2018), which states the polymorph. Values: exojax 2.6.0 ``condensate_substance_density``, which
+# cites Lodders & Fegley (1998), table 1.18; the crystal's density stands in for the sol-gel glass. The opacity per gram
+# scales as 1 / density, so a different density rescales the fitted mixing ratio and nothing else.
+AEROSOL_DENSITY_G_CM3 = {
+    "SiO2_alpha": 2.648,
+    "MgSiO3_amorph_sol-gel": 3.194,
+    "Mg2SiO4_amorph_sol-gel": 3.214,
+}
+# The aerosol table's grids. Wavelength, um: log-spaced at AEROSOL_RESOLUTION across the 1-15 um band with a margin,
+# twice the band grid's resolving power. Median radius, log10 um: 0.001 to 10 um, the range of the published
+# retrievals. Each median radius is averaged over AEROSOL_RADIUS_SUBSTEPS spheres per grid step, out to
+# AEROSOL_WINDOW_SIGMA widths of the distribution. A sphere far smaller than the wavelength scatters as r^6, so the
+# integrand peaks 6 widths^2 above the median (3 widths at a width of 0.5): 5 widths lose 2 % there, 7 are within 2e-5
+# of 10 (notes "Aerosol").
+AEROSOL_WL_MIN_UM, AEROSOL_WL_MAX_UM = 0.9, 16.0
+AEROSOL_RESOLUTION = 2000.0
+AEROSOL_LOG10_R_MIN_UM, AEROSOL_LOG10_R_MAX_UM, AEROSOL_LOG10_R_STEP = -3.0, 1.0, 0.05
+AEROSOL_RADIUS_SUBSTEPS = 8
+AEROSOL_WINDOW_SIGMA = 7.0
+
 # ---- 3. Numerical tolerances ----
 
 # Two k-tables mix only if their grids agree to this relative tolerance (float64 rounding of one published grid).
@@ -176,6 +209,14 @@ RSTAR_MATCH_RTOL = 0.01
 # g/mol. vulcan3's mass column carries mild rounding (O as 16.0, the electron as 1e-3); a swapped element differs by at
 # least 1 g/mol.
 ATOMIC_MASS_TOL_G_MOL = 0.01
+
+# Mie size parameter below which the small-particle expansion replaces the series: the series loses digits to
+# cancellation as x -> 0, and at 0.05 the two agree to better than 1e-4 (tests/test_aerosol.py).
+MIE_X_SERIES_MIN = 0.05
+# The Mie logarithmic derivative starts from zero this many orders above max(last order, |m x|): 16 + 8 |m x|^(1/3).
+# BHMIE's fixed 15 leaves a 1e-4 error in Q_ext for a weakly absorbing sphere at x = 1e4, where the start value does not
+# decay on the way down; this margin agrees with the Bessel-function form to 1e-9 there (tests/test_aerosol.py).
+MIE_START_MARGIN, MIE_START_MARGIN_CBRT = 16, 8.0
 
 # ---- 4. Defaults a caller may override through the profile ----
 # The chemistry's network, atom list and config name, and the RT's planet geometry, bottom pressure and reference
@@ -287,6 +328,8 @@ PROFILE_KEYS = frozenset(
         # build_rt_model / build_emis_model (art_ptop_bar also sets the chemistry top)
         "molecules",
         "molecule_table",
+        "aerosol",
+        "aerosol_ln_sigma",
         "nu_min",
         "nu_max",
         "art_nlayer",

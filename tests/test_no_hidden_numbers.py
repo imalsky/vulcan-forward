@@ -16,6 +16,10 @@ ALLOWED: dict[str, str] = {
     "fetch_exomolop:PAGE_TIMEOUT_S": "network timeout of the table fetcher",
     "fetch_exomolop:DOWNLOAD_TIMEOUT_S": "network timeout of the table fetcher",
     "fetch_exomolop:CHUNK_BYTES": "download chunk size",
+    "fetch_aerosol:DOWNLOAD_TIMEOUT_S": "network timeout of the optical-constant fetcher",
+    # the aerosol table builder's bookkeeping: neither is in a result
+    "aerosol:RADIUS_BLOCKS": "block count of the table build, cost only",
+    "aerosol:TABLE_FORMAT": "file layout version",
 }
 
 

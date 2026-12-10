@@ -1,6 +1,6 @@
-"""Optical depth for the RT: line opacity from the k-tables plus CIA, Rayleigh and the two cloud terms; loads the CIA.
+"""Optical depth for the RT: line opacity from the k-tables plus CIA, Rayleigh, the cloud terms and the aerosol.
 
-Imports exojax, so it follows ``vulcan_chem`` as ``exojax_rt`` does.
+Loads the CIA tables. Imports exojax, so it follows ``vulcan_chem`` as ``exojax_rt`` does.
 """
 
 from __future__ import annotations
@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
     from exojax.rt import ArtEmisPure, ArtTransPure
     from jax import Array
+
+    from vulcan_forward.aerosol import AerosolTable
 
 _Finished = TypeVar("_Finished")
 
@@ -121,6 +123,7 @@ def _accumulate_dtau_ckd(
     cloud: Array | None = None,
     rayleigh_xs: tuple[Array, Array] | None = None,
     deck: Array | float | None = None,
+    aerosol: Array | None = None,
 ) -> Array:
     """Return the optical depth per layer, g-ordinate and band, [nlayer, ng, nband].
 
@@ -132,7 +135,7 @@ def _accumulate_dtau_ckd(
     ok = _column_ok(T_art, mmw_art, {**{key: vmr[key] for key in mols}, "H2": vmr_h2, "He": vmr_he})
     dts = jnp.stack([_ckd_dt_one(art, pack, key, molmass, vmr[key], T_art, mmw_art, g_prof, P) for key in mols])
     cont = _ckd_continuum(
-        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck
+        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol
     )
     return ckd.fold(dts, pack.gg, pack.gw) + jnp.where(ok, cont, jnp.nan)[:, None, :]
 
@@ -169,13 +172,15 @@ def _ckd_continuum(
     cloud: Array | None,
     rayleigh_xs: tuple[Array, Array] | None,
     deck: Array | float | None = None,
+    aerosol: Array | None = None,
 ) -> Array:
-    """Return the band continuum [nlayer, nband]: CIA, Rayleigh, the power-law cloud and the grey deck.
+    """Return the band continuum [nlayer, nband]: CIA, Rayleigh, the power-law cloud, the grey deck and the aerosol.
 
     ``cloud`` is ``[log10 kappac0 (cm^2/g at constants.CLOUD_NUC0), alphac]`` for exojax's ``powerlaw_clouds``;
     ``rayleigh_xs`` is ``(xs_h2, xs_he)``, each [nband]; ``deck`` is the log10 pressure (bar) below which layers get the
-    opaque grey ``constants.CLOUD_DECK_TAU``, through a logistic step in ln P so the deck stays differentiable. A
-    consumer passes either cloud term or both.
+    opaque grey ``constants.CLOUD_DECK_TAU``, through a logistic step in ln P so the deck stays differentiable;
+    ``aerosol`` is ``[log10 mass mixing ratio, log10 median radius (um)]`` of the condensate ``pack.aerosol`` holds,
+    uniformly mixed. A consumer passes any of the three, alone or together.
     """
 
     def _cia(opa_: OpaCIA, va: Array, vb: Array) -> Array:
@@ -196,13 +201,40 @@ def _ckd_continuum(
         # kappa is per gram of atmosphere (pRT convention), so dtau = kappa dP_cgs / g with no 1/m_u; exojax folds
         # bar_cgs / m_u into its per-molecule opacity_factor instead.
         kappa_c = powerlaw_clouds(pack.nu_bands_j, kappac0=10.0 ** cloud[0], nuc0=constants.CLOUD_NUC0, alphac=cloud[1])
-        dP = jnp.asarray(art.dParr)
-        cont = cont + kappa_c[None, :] * (dP[:, None] * constants.BAR_CGS / g_prof)
+        cont = cont + kappa_c[None, :] * (jnp.asarray(art.dParr)[:, None] * constants.BAR_CGS / g_prof)
+    if aerosol is not None:
+        kappa_a = 10.0 ** aerosol[0] * _aerosol_kappa(pack.aerosol, aerosol[1])  # per gram of atmosphere, as kappa_c
+        cont = cont + kappa_a[None, :] * (jnp.asarray(art.dParr)[:, None] * constants.BAR_CGS / g_prof)
     if deck is not None:
         lnp = jnp.log(jnp.asarray(art.pressure))
         step = jax.nn.sigmoid((lnp - jnp.asarray(deck) * jnp.log(10.0)) / constants.CLOUD_DECK_WIDTH_LNP)  # (nlayer,)
         cont = cont + constants.CLOUD_DECK_TAU * step[:, None]
     return cont
+
+
+def _aerosol_kappa(table: AerosolTable | None, log10_r_um: Array) -> Array:
+    """Return the extinction [nband], cm^2 per gram of condensate, at one median radius.
+
+    Linear in log10 r between the table's nodes, on ln kappa. A radius outside the table is an error when the call is
+    eager and a NaN spectrum under jit: nothing is clamped.
+    """
+    if table is None:
+        raise ValueError(
+            "aerosol parameters were passed, but the RT was built without a condensate: set profile['aerosol'] to a "
+            "species of constants.AEROSOL_DENSITY_G_CM3 and rebuild."
+        )
+    nodes = table.log10_r_um
+    inside = (log10_r_um >= nodes[0]) & (log10_r_um <= nodes[-1])  # against the stored ends: both are in the table
+    if not isinstance(inside, jax.core.Tracer) and not bool(inside):
+        raise ValueError(
+            f"aerosol median radius 10^{float(log10_r_um):g} um is outside {table.name}'s table, "
+            f"10^[{nodes[0]:g}, {nodes[-1]:g}] um. Reject the draw: nothing is clamped."
+        )
+    u = jnp.clip((log10_r_um - nodes[0]) / (nodes[-1] - nodes[0]), 0.0, 1.0) * (nodes.size - 1)
+    i = jnp.clip(jnp.floor(u).astype(int), 0, nodes.size - 2)
+    grid = jnp.asarray(table.log_kappa)
+    log_kappa = grid[i] + (u - i) * (grid[i + 1] - grid[i])
+    return jnp.where(inside, jnp.exp(log_kappa), jnp.nan)
 
 
 def _ckd_dtau_batch(
@@ -223,6 +255,7 @@ def _ckd_dtau_batch(
     cloud: Array | None = None,
     rayleigh_xs: tuple[Array, Array] | None = None,
     deck: Array | float | None = None,
+    aerosol: Array | None = None,
 ) -> tuple[_Finished, list[_Finished]]:
     """Return the full and leave-one-out observables in one pass over the k-fold.
 
@@ -238,7 +271,7 @@ def _ckd_dtau_batch(
     ok = _column_ok(T_art, mmw_art, {**{k: vmr[k] for k in mols}, "H2": vmr_h2, "He": vmr_he})
     dts = [_ckd_dt_one(art, pack, k, molmass, vmr[k], T_art, mmw_art, g_prof, P) for k in mols]
     cont = _ckd_continuum(
-        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck
+        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol
     )
     cont3 = jnp.where(ok, cont, jnp.nan)[:, None, :]
 

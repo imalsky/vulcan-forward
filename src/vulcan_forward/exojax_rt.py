@@ -25,7 +25,7 @@ from exojax.rt import ArtEmisPure, ArtTransPure
 from exojax.rt.planck import piBarr
 from exojax.rt.rtransfer import rtrun_emis_pureabs_ibased_linsap
 
-from vulcan_forward import constants
+from vulcan_forward import aerosol as _aerosol, constants
 from vulcan_forward._rt_geometry import (
     _anchor_to_grid_bottom,
     _boundary_temperature,
@@ -147,6 +147,7 @@ class _Transmission:
         vmr_he: Array | None = None,
         cloud: Array | None = None,
         deck: Array | float | None = None,
+        aerosol: Array | None = None,
     ) -> Array:
         """Return the transit depth (R_p(lambda)/R_star)^2 from ART-grid profiles.
 
@@ -166,6 +167,8 @@ class _Transmission:
             ``[log10 kappac0, alphac]`` of the exojax power-law cloud.
         deck : float, optional
             log10 pressure (bar) of an opaque grey deck.
+        aerosol : jax.Array [2], optional
+            ``[log10 mass mixing ratio, log10 median radius (um)]`` of the profile's ``aerosol`` condensate.
 
         Returns
         -------
@@ -188,6 +191,7 @@ class _Transmission:
             cloud=cloud,
             rayleigh_xs=self.rayleigh_xs,
             deck=deck,
+            aerosol=aerosol,
         )
         Rp2 = art.run_ckd(dtau_g, T_art, mmw_art, Rp_btm, g_btm, self.opacities.ckd_pack.gw)
         return Rp2 * (Rp_btm / self.rstar_cm) ** 2
@@ -204,6 +208,7 @@ class _Transmission:
         wo_mols: list[str] | None = None,
         lnM: Array | float = 0.0,
         deck: Array | float | None = None,
+        aerosol: Array | None = None,
     ) -> Array | tuple[Array, Array]:
         """Return ``transmission_depth`` with the reference radius scaled at fixed planet mass.
 
@@ -238,6 +243,8 @@ class _Transmission:
             ln of the planet-mass multiple.
         deck : float, optional
             log10 pressure (bar) of an opaque grey deck.
+        aerosol : jax.Array [2], optional
+            ``[log10 mass mixing ratio, log10 median radius (um)]`` of the profile's ``aerosol`` condensate.
 
         Returns
         -------
@@ -264,7 +271,7 @@ class _Transmission:
             )
 
         column = (art, *self.opacities, vmr, vmr_h2, vmr_he, T_art, mmw_art, g_prof)
-        extinction: dict[str, Any] = {"cloud": cloud, "rayleigh_xs": self.rayleigh_xs, "deck": deck}
+        extinction: dict[str, Any] = {"cloud": cloud, "rayleigh_xs": self.rayleigh_xs, "deck": deck, "aerosol": aerosol}
         if wo_mols is None:
             return _finish(_accumulate_dtau_ckd(*column, **extinction))
         depth, rows = _ckd_dtau_batch(*column, list(wo_mols), _finish, **extinction)
@@ -312,6 +319,12 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     ckd_pack = _exo.load_tables(mols, nu_min, nu_max, molecule_table=profile.get("molecule_table"))
     nu_grid = jnp.asarray(ckd_pack.nu_bands)
     ckd_pack.nu_bands_j = nu_grid
+    ckd_pack.aerosol = None  # the condensate table, read with the transmission functions' ``aerosol`` argument
+    if profile.get("aerosol") is not None:
+        edges = np.asarray(ckd_pack.band_edges, dtype=np.float64)
+        ckd_pack.aerosol = _aerosol.load_table(str(profile["aerosol"]), profile.get("aerosol_ln_sigma"), edges)
+    elif profile.get("aerosol_ln_sigma") is not None:
+        raise ValueError("profile['aerosol_ln_sigma'] is set without profile['aerosol']: it cannot act.")
     ptop = float(profile.get("art_ptop_bar", constants.ART_PTOP_BAR))
     pbtm = float(profile["art_pbtm_bar"])
     if not (0.0 < ptop < pbtm):
@@ -381,6 +394,7 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
         p_art_bar=p_art_bar,
         molecules=mols,
         unlisted_core_molecules=unlisted,
+        aerosol=ckd_pack.aerosol,
         # Echoes of what the profile resolved to, so a consumer can check them.
         art_ptop_bar=ptop,
         art_pbtm_bar=pbtm,
@@ -715,9 +729,11 @@ def build_emis_model(trt: SimpleNamespace, profile: Profile) -> SimpleNamespace:
     Raises
     ------
     ValueError
-        If the emission anchor lies outside the grid, or a setting of the shared column disagrees with ``trt``.
+        If the emission anchor is outside the grid, a shared setting disagrees with ``trt``, or ``trt`` has an aerosol.
     """
     constants.check_profile_keys(profile)
+    if trt.aerosol is not None:  # this solver is pure absorption, and a grain's extinction is partly scattering
+        raise ValueError("emission has no aerosol term: build its column from a profile without 'aerosol'.")
     nu_grid = trt._nu_grid
     mols = trt.molecules
     _require_positive(profile, "gs_cgs", "rp_cm")

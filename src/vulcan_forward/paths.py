@@ -1,8 +1,9 @@
 """Data-root contract: where the k-tables and the CIA tables live.
 
 The layout under ``$VULCAN_FORWARD_DATA`` (or ``set_data_root``) is ``opacity_cache/`` for the two CIA tables and
-``exomolop/`` for ``<MOL>.ktable.h5`` plus ``provenance.json``. ``$VULCAN_FORWARD_OPACITY_CACHE`` relocates the cache
-alone. Paths resolve on use, never at import, so the engine imports with no data installed.
+``exomolop/`` for ``<MOL>.ktable.h5`` plus ``provenance.json``, and ``aerosol/`` for the condensate tables a case may
+name. ``$VULCAN_FORWARD_OPACITY_CACHE`` relocates the cache alone. Paths resolve on use, never at import, so the
+engine imports with no data installed.
 """
 
 from __future__ import annotations

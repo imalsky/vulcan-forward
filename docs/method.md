@@ -19,7 +19,10 @@ behind the rules are in `notes.md`.
 | `interp_map` | Chemistry grid to RT grid |
 | `exojax_rt` | The transmission and emission models |
 | `_rt_geometry` | Radius and gravity anchors, layer boundaries, the tau = 2/3 level |
-| `_rt_opacity` | The optical depth: lines, CIA, Rayleigh, clouds |
+| `_rt_opacity` | The optical depth: lines, CIA, Rayleigh, clouds, the aerosol |
+| `mie` | The extinction efficiency of a homogeneous sphere |
+| `aerosol` | Condensate extinction tables: the size average, the band mean, the loader |
+| `fetch_aerosol` | The offline builder of those tables |
 
 ## Chemistry
 
@@ -96,6 +99,47 @@ scattering, and the emission solver is pure absorption), exojax's `powerlaw_clou
 pressure, in transmission and in emission (in emission the opaque layers radiate at the temperature of the level they
 sit at). The power law is a uniformly mixed nuisance, not a physical cloud. All are smooth across a band, so their band
 value adds identically to every g-ordinate.
+
+### Aerosol
+
+A fourth continuum, in transmission only: the extinction of one named condensate, uniformly mixed, with two free
+numbers, `aerosol = [log10 X, log10 r_med]`. $X$ is the condensate's mass mixing ratio (grams per gram of atmosphere)
+and $r_\mathrm{med}$ the median grain radius in um. Like the power law it is an opacity, not a cloud model: it has no
+top, no base and no formation physics, only a material's spectral shape. It is absent from emission, where the solver
+is pure absorption and a grain's extinction is partly scattering: `build_emis_model` refuses a transmission model that
+carries one.
+
+The grains are homogeneous spheres with a log-normal number distribution in radius,
+$dN/d\ln r \propto \exp[-\ln^2(r/r_\mathrm{med}) / (2\sigma^2)]$, and the opacity per gram of condensate is
+
+$$\kappa(\lambda, r_\mathrm{med}) = \frac{3 \langle r^2 Q_\mathrm{ext}(m, 2\pi r/\lambda) \rangle}{4 \rho \langle r^3 \rangle},$$
+
+each average over that distribution, $\rho$ the bulk density and $m = n + ik$ the refractive index. The layer optical
+depth is $X \kappa\, \Delta P / g$, as for the power law. The width $\sigma$ (`aerosol_ln_sigma`, in ln r) is the case's:
+a table is built at one width and the build refuses a table of another.
+
+$Q_\mathrm{ext}$ is the Mie series (Bohren & Huffman 1983, chapter 4 and appendix A): the logarithmic derivative of
+$\psi_n(mx)$ by downward recurrence, started $16 + 8 |mx|^{1/3}$ orders above the larger of $|mx|$ and the last order
+$x + 4x^{1/3} + 2$ (Wiscombe 1980), and the Riccati-Bessel functions of $x$ by upward recurrence. Below $x = 0.05$,
+where the series cancels, the expansion in powers of $x$ replaces it (Bohren & Huffman 1983, chapter 5).
+
+`fetch_aerosol` builds one table per species, offline: 81 median radii from 0.001 to 10 um, wavelengths from 0.9 to
+16 um at R = 2000, the size average taken over 7 $\sigma$ either side of the median (small grains at short wavelengths
+weight the integrand by $r^6$, which puts its peak $6\sigma^2$ above the median). The refractive indices are the
+compilation of Kitzmann & Heng (2018), read at one pinned commit of its repository and checked against a recorded
+hash; a species' name is the compilation's file stem, which states the polymorph:
+
+| Species | Material | Laboratory source | Density (g cm$^{-3}$) |
+|---|---|---|---|
+| `SiO2_alpha` | crystalline alpha quartz, measured at 928 K | Zeidler et al. (2013); Philipp, in Palik (1985) | 2.648 |
+| `MgSiO3_amorph_sol-gel` | amorphous enstatite | Jäger et al. (2003) | 3.194 |
+| `Mg2SiO4_amorph_sol-gel` | amorphous forsterite | Jäger et al. (2003) | 3.214 |
+
+The densities are exojax's, and the crystal's stands in for the glass: $\kappa \propto 1/\rho$, so another density only
+rescales the fitted $X$. At the build the RT reads the table named by the profile's `aerosol`, averages it over each
+band (the exact mean of the table's piecewise-linear $\kappa$ in wavenumber) and keeps $\ln \kappa$. A call
+interpolates $\ln \kappa$ linearly in $\log_{10} r_\mathrm{med}$. A radius outside the table raises when the call is
+eager and gives a NaN spectrum under `jax.jit`: nothing is clamped.
 
 ### Bounds
 
@@ -188,11 +232,16 @@ $g n_b + b$ on both sides. The g-weights multiply the flux, because the k-distri
 ## References
 
 - Amundsen, D. S., et al. 2017, A&A, 598, A97, doi:10.1051/0004-6361/201629322
+- Bohren, C. F., & Huffman, D. R. 1983, Absorption and Scattering of Light by Small Particles (Wiley)
 - Chubb, K. L., et al. 2021, A&A, 646, A21, doi:10.1051/0004-6361/202038350
 - Fortney, J. J. 2005, MNRAS, 364, 649, doi:10.1111/j.1365-2966.2005.09587.x
 - Fortney, J. J., Lupu, R. E., Morley, C. V., Freedman, R. S., & Hood, C. 2019, ApJL, 880, L16, arXiv:1904.00025
 - Gandhi, S., & Madhusudhan, N. 2018, MNRAS, 474, 271, arXiv:1710.06433
 - Heng, K., & Kitzmann, D. 2017, MNRAS, 470, 2972, doi:10.1093/mnras/stx1453 (the test of the cloud deck)
+- Jäger, C., et al. 2003, A&A, 408, 193, doi:10.1051/0004-6361:20030916
 - Kawahara, H., et al. 2022, ApJS, 258, 31
+- Kitzmann, D., & Heng, K. 2018, MNRAS, 475, 94, doi:10.1093/mnras/stx3141
 - Mollière, P., et al. 2019, A&A, 627, A67
 - Tsai, S.-M., et al. 2021, ApJ, 923, 264
+- Wiscombe, W. J. 1980, Appl. Opt., 19, 1505, doi:10.1364/AO.19.001505
+- Zeidler, S., Posch, Th., & Mutschke, H. 2013, A&A, 553, A81, doi:10.1051/0004-6361/201220459
