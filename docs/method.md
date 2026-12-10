@@ -19,7 +19,7 @@ behind the rules are in `notes.md`.
 | `interp_map` | Chemistry grid to RT grid |
 | `exojax_rt` | The transmission and emission models |
 | `_rt_geometry` | Radius and gravity anchors, layer boundaries, the tau = 2/3 level |
-| `_rt_opacity` | The optical depth: lines, CIA, Rayleigh, clouds, the aerosol |
+| `_rt_opacity` | The optical depth: lines, CIA, Rayleigh, clouds, the aerosol, H- bound-free |
 | `mie` | The extinction efficiency of a homogeneous sphere |
 | `aerosol` | Condensate extinction tables: the size average, the band mean, the loader |
 | `fetch_aerosol` | The offline builder of those tables |
@@ -143,6 +143,24 @@ band (the exact mean of the table's piecewise-linear $\kappa$ in wavenumber) and
 interpolates $\ln \kappa$ linearly in $\log_{10} r_\mathrm{med}$. A radius outside the table raises when the call is
 eager and gives a NaN spectrum under `jax.jit`: nothing is clamped.
 
+### H- bound-free
+
+A fifth continuum, in transmission only: photodetachment of H-, with one free number, `hminus` $= \log_{10} X$, the
+H- number fraction of the gas, the same in every layer. There is no free-free term (it needs the electron density,
+which the model does not carry) and no Saha balance: $X$ is a nuisance amount, not a computed one. The cross section
+is John (1988), eq. 4, in cm$^2$ per ion with $\lambda$ in um:
+
+$$\sigma(\lambda) = 10^{-18} \lambda^3 x^{3/2} \sum_{n=1}^{6} C_n x^{(n-1)/2}, \qquad x = \frac{1}{\lambda} - \frac{1}{\lambda_0},$$
+
+with $\lambda_0 = 1.6419$ um and zero past it, so in the engine's 1-15 um span it acts only from 1 to 1.64 um. The
+coefficients are `constants.HMINUS_BF_COEFFS`. The layer optical depth is $X \sigma\, \Delta P / (\mu m_u g)$: the
+number of H- ions per unit area of the layer times $\sigma$, with $\mu$ the mean molecular weight. $X$ does not enter
+$\mu$ or the other gases' fractions. At the build the RT takes the band mean of $\sigma$ in wavenumber
+(`constants.HMINUS_BAND_SUBSTEPS` piecewise-linear pieces per band, with $\lambda_0$ as an extra node, so the band that
+straddles the threshold gets its partial mean), and it adds to every g-ordinate like the other continua. Emission
+functions take no `hminus`. A non-finite or positive `hminus` raises when the call is eager and gives a NaN spectrum
+under `jax.jit`.
+
 ### Bounds
 
 The band must lie inside 1-15 um (`constants.WIDE_BAND_NU_MIN`, `WIDE_BAND_NU_MAX`): shortward of 1 um the Na and K
@@ -241,6 +259,7 @@ $g n_b + b$ on both sides. The g-weights multiply the flux, because the k-distri
 - Gandhi, S., & Madhusudhan, N. 2018, MNRAS, 474, 271, arXiv:1710.06433
 - Heng, K., & Kitzmann, D. 2017, MNRAS, 470, 2972, doi:10.1093/mnras/stx1453 (the test of the cloud deck)
 - Jäger, C., et al. 2003, A&A, 408, 193, doi:10.1051/0004-6361:20030916
+- John, T. L. 1988, A&A, 193, 189
 - Kawahara, H., et al. 2022, ApJS, 258, 31
 - Kitzmann, D., & Heng, K. 2018, MNRAS, 475, 94, doi:10.1093/mnras/stx3141
 - Mollière, P., et al. 2019, A&A, 627, A67
