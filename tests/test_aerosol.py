@@ -31,7 +31,7 @@ import jax.numpy as jnp
 from scipy.integrate import trapezoid
 from scipy.special import spherical_jn, spherical_yn
 
-from vulcan_forward import aerosol, constants, fetch_aerosol, mie, paths
+from vulcan_forward import _rt_opacity, aerosol, constants, fetch_aerosol, mie, paths
 from vulcan_forward.exojax_rt import build_emis_model, build_rt_model
 from test_rt_miniature import miniature_root
 
@@ -110,6 +110,8 @@ def test_table_reaches_its_two_closed_forms(monkeypatch):
     assert 2.0 < q_large < 2.2, q_large
     with pytest.raises(ValueError, match="do not cover"):
         aerosol.build_table(np.array([2.0, 20.0]), np.full(2, 1.5), np.full(2, 0.1), density, ln_sigma)
+    with pytest.raises(ValueError, match="not converged for a wider"):
+        aerosol.build_table(lab_wl, np.full(2, m.real), np.full(2, m.imag), density, 0.7)
 
 
 def test_fetch_writes_a_table_the_loader_reads_at_the_case_s_width(tmp_path, monkeypatch):
@@ -138,9 +140,13 @@ def test_fetch_writes_a_table_the_loader_reads_at_the_case_s_width(tmp_path, mon
     np.testing.assert_allclose(np.exp(table.log_kappa[0]), want, rtol=1e-3)
 
     with pytest.raises(ValueError, match="--force"):
-        fetch_aerosol.fetch([SPECIES], 0.7)
-    with pytest.raises(ValueError, match=r"aerosol_ln_sigma=0\.7"):
-        aerosol.load_table(SPECIES, 0.7, edges)
+        fetch_aerosol.fetch([SPECIES], 0.4)
+    with pytest.raises(ValueError, match=r"aerosol_ln_sigma=0\.4"):
+        aerosol.load_table(SPECIES, 0.4, edges)
+    other = "MgSiO3_amorph_sol-gel"  # one species' file under another's name is not that species
+    aerosol.table_path(other).write_bytes(aerosol.table_path(SPECIES).read_bytes())
+    with pytest.raises(ValueError, match="holds species 'SiO2_alpha'"):
+        aerosol.load_table(other, 0.5, edges)
     with pytest.raises(ValueError, match="needs profile"):
         aerosol.load_table(SPECIES, None, edges)
     with pytest.raises(ValueError, match="nothing is extrapolated"):
@@ -180,6 +186,7 @@ def rt_ins(tmp_path_factory):
             log10_r_um=NODES,
             kappa=kappa,
             format=aerosol.TABLE_FORMAT,
+            species=SPECIES,
             ln_sigma=0.5,
             density_g_cm3=2.648,
             source="synthetic power law",
@@ -205,8 +212,9 @@ def rt_ins(tmp_path_factory):
             build_rt_model({**profile, "aerosol": SPECIES})
         with pytest.raises(ValueError, match="cannot act"):
             build_rt_model({**profile, "aerosol_ln_sigma": 0.5})
-        with pytest.raises(ValueError, match="emission has no aerosol term"):
-            build_emis_model(rt, cloudy)
+        for transmission in (rt, bare):  # the keys cannot act in emission, on either column
+            with pytest.raises(ValueError, match="emission has no aerosol term"):
+                build_emis_model(transmission, cloudy)
         aerosol.table_path(SPECIES).unlink()
         with pytest.raises(FileNotFoundError, match="fetch_aerosol"):
             build_rt_model(cloudy)
@@ -255,6 +263,9 @@ def test_radius_outside_the_table_and_a_missing_table_are_refused(rt_ins):
     assert np.all(np.isnan(np.asarray(jitted(jnp.array([-6.0, NODES[-1] + 0.01])))))
     for log10_r in (NODES[0], NODES[-1]):  # both ends of the table are inside it
         assert np.all(np.isfinite(np.asarray(jitted(jnp.array([-6.0, log10_r])))))
+    # The table is kappa ~ 1 / r, so d ln kappa / d log10 r = -ln 10 everywhere, the two ends included.
+    slope = jax.vmap(jax.grad(lambda r: jnp.log(_rt_opacity._aerosol_kappa(rt.aerosol, r)[0])))
+    np.testing.assert_allclose(slope(jnp.array([NODES[0], -1.0, NODES[-1]])), -np.log(10.0), rtol=1e-9)
     assert bare.aerosol is None
     with pytest.raises(ValueError, match="built without a condensate"):
         bare.transmission_depth(aerosol=jnp.array([-6.0, -1.0]), **ins)

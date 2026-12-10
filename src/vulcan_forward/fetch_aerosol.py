@@ -100,6 +100,7 @@ def fetch(species: Iterable[str], ln_sigma: float, force: bool = False) -> None:
             log10_r_um=table["log10_r_um"],
             kappa=table["kappa"],
             format=aerosol.TABLE_FORMAT,
+            species=name,
             ln_sigma=ln_sigma,
             density_g_cm3=density,
             source=text.splitlines()[0].lstrip("#").strip(),

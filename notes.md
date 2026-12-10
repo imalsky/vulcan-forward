@@ -278,7 +278,14 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   (median 1e-5); wavelength resolution 6000 against 2000, 2.2e-3 maximum (median 2e-7); the size average over 5 sigma
   against 7 sigma, 2.1e-2 (grains of 0.001 um at 1 um, where Rayleigh scattering weights the integrand by r^6 and its
   peak sits 6 sigma^2 above the median); 7 sigma against 10 sigma, 2.1e-5. The table uses 8 substeps, R = 2000 and
-  7 sigma.
+  7 sigma. The window was measured only at a width of 0.5, so `AEROSOL_LN_SIGMA_MAX` = 0.5 is the widest width
+  `build_table` accepts: at a width of 1 the r^6 peak sits 6 sigma out, and an outside review computed a 1.9 % loss
+  there [I, not re-measured here]. A wider table needs a window of 7 sigma + 6 sigma^2 first.
+- The radius lookup is not clipped: a clip of the normalised coordinate halved d ln kappa / d log10 r at the table's
+  two ends (an outside review's finding [I]); `tests/test_aerosol.py` holds the slope at both ends and inside [M].
+- A table file names its species (format 2), and the loader refuses a file whose species is not the one asked for.
+  The file carries its own radius and wavelength grids: the loader checks that the radius grid is uniform and that
+  the bands lie inside the wavelengths, not that the grids are the constants' (the power-law test table has its own).
 - In the RT [M]: a synthetic table that is a power law in wavelength and radius gives the spectrum of exojax's
   power-law cloud to 2.2e-9 in depth, against a 4.3e-3 slope signal, at a node and between nodes; the test fails
   with the table's wavelength axis unreversed and with the radius interpolation removed.
@@ -299,8 +306,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - The width `aerosol_ln_sigma` is the case's and has no default: the build refuses a table of another width. 0.5 is
   the width of the installed tables; no measurement here prefers a value.
 - Build time [M]: 89 to 105 s a species on a laptop CPU, 3.8 MB each. Two builds of one table need not be bitwise
-  equal: a rebuild after `r * 1e-4` became `r / UM_PER_CM` differs by at most 1.1e-15 relative, in 64 % of the entries
-  [M, three species]. A consumer that hashes the file (vulcan-retrieval's run target) binds a run to one built file.
+  equal: two builds of the same code differ in a few entries (under 0.05 %) by at most 4.4e-16 relative, and a rebuild
+  after `r * 1e-4` became `r / UM_PER_CM` differs by at most 1.1e-15, in 64 % of the entries [M, three species]. The
+  cause of the first is not established; a threaded sum is likely [I]. A consumer that hashes the file (vulcan-retrieval's run target) binds a run to one built file.
 - The table's grids, the densities and the two Mie settings are constants (`constants.py`), so `fixed_values()` hands
   them to a consumer's run record; the table file itself is outside git, and a consumer that binds its run to the
   data hashes the file (vulcan-retrieval does).

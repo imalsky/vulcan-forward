@@ -129,7 +129,8 @@ policy: the project-root `CLAUDE.md`.
 - The aerosol is a band-mean continuum from a table built offline, in transmission only (`docs/method.md` "Aerosol";
   notes "Aerosol"). `<root>/aerosol/` holds the tables. The case states the species and the size-distribution width
   (`aerosol`, `aerosol_ln_sigma`): never read the width from the table alone, never build a table at run time, and
-  never clamp a radius to the table. Do not add a vertical cloud structure or a second table format without the
+  never clamp a radius to the table. A width above `constants.AEROSOL_LN_SIGMA_MAX` needs a wider size window
+  first. Do not add a vertical cloud structure or a second table format without the
   maintainer's decision: the term is a nuisance opacity (`oracle.md`).
 - exojax and exo_k are oracles only (`tests/test_ckd.py`, `tests/test_exomolop.py`); run exo_k in a throwaway venv,
   never the jax env.

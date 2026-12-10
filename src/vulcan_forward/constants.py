@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AEROSOL_DENSITY_G_CM3",
+    "AEROSOL_LN_SIGMA_MAX",
     "AEROSOL_LOG10_R_MAX_UM",
     "AEROSOL_LOG10_R_MIN_UM",
     "AEROSOL_LOG10_R_STEP",
@@ -183,12 +184,14 @@ AEROSOL_DENSITY_G_CM3 = {
 # retrievals. Each median radius is averaged over AEROSOL_RADIUS_SUBSTEPS spheres per grid step, out to
 # AEROSOL_WINDOW_SIGMA widths of the distribution. A sphere far smaller than the wavelength scatters as r^6, so the
 # integrand peaks 6 widths^2 above the median (3 widths at a width of 0.5): 5 widths lose 2 % there, 7 are within 2e-5
-# of 10 (notes "Aerosol").
+# of 10 (notes "Aerosol"). A wider distribution moves that peak toward the window's edge (6 widths out at a width of
+# 1), so AEROSOL_LN_SIGMA_MAX, the width the window was measured at, is the widest a table is built at.
 AEROSOL_WL_MIN_UM, AEROSOL_WL_MAX_UM = 0.9, 16.0
 AEROSOL_RESOLUTION = 2000.0
 AEROSOL_LOG10_R_MIN_UM, AEROSOL_LOG10_R_MAX_UM, AEROSOL_LOG10_R_STEP = -3.0, 1.0, 0.05
 AEROSOL_RADIUS_SUBSTEPS = 8
 AEROSOL_WINDOW_SIGMA = 7.0
+AEROSOL_LN_SIGMA_MAX = 0.5
 
 # ---- 3. Numerical tolerances ----
 

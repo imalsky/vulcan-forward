@@ -732,8 +732,9 @@ def build_emis_model(trt: SimpleNamespace, profile: Profile) -> SimpleNamespace:
         If the emission anchor is outside the grid, a shared setting disagrees with ``trt``, or ``trt`` has an aerosol.
     """
     constants.check_profile_keys(profile)
-    if trt.aerosol is not None:  # this solver is pure absorption, and a grain's extinction is partly scattering
-        raise ValueError("emission has no aerosol term: build its column from a profile without 'aerosol'.")
+    # This solver is pure absorption, and a grain's extinction is partly scattering.
+    if trt.aerosol is not None or any(profile.get(k) is not None for k in ("aerosol", "aerosol_ln_sigma")):
+        raise ValueError("emission has no aerosol term: build both models from a profile without the aerosol keys.")
     nu_grid = trt._nu_grid
     mols = trt.molecules
     _require_positive(profile, "gs_cgs", "rp_cm")

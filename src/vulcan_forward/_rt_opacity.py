@@ -230,7 +230,8 @@ def _aerosol_kappa(table: AerosolTable | None, log10_r_um: Array) -> Array:
             f"aerosol median radius 10^{float(log10_r_um):g} um is outside {table.name}'s table, "
             f"10^[{nodes[0]:g}, {nodes[-1]:g}] um. Reject the draw: nothing is clamped."
         )
-    u = jnp.clip((log10_r_um - nodes[0]) / (nodes[-1] - nodes[0]), 0.0, 1.0) * (nodes.size - 1)
+    # Not clipped: a clip halves the derivative at the table's two ends, and ``inside`` already masks the outside.
+    u = (log10_r_um - nodes[0]) / (nodes[-1] - nodes[0]) * (nodes.size - 1)
     i = jnp.clip(jnp.floor(u).astype(int), 0, nodes.size - 2)
     grid = jnp.asarray(table.log_kappa)
     log_kappa = grid[i] + (u - i) * (grid[i + 1] - grid[i])

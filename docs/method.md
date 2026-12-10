@@ -107,7 +107,7 @@ numbers, `aerosol = [log10 X, log10 r_med]`. $X$ is the condensate's mass mixing
 and $r_\mathrm{med}$ the median grain radius in um. Like the power law it is an opacity, not a cloud model: it has no
 top, no base and no formation physics, only a material's spectral shape. It is absent from emission, where the solver
 is pure absorption and a grain's extinction is partly scattering: `build_emis_model` refuses a transmission model that
-carries one.
+carries one, and a profile that states the aerosol keys.
 
 The grains are homogeneous spheres with a log-normal number distribution in radius,
 $dN/d\ln r \propto \exp[-\ln^2(r/r_\mathrm{med}) / (2\sigma^2)]$, and the opacity per gram of condensate is
@@ -116,7 +116,8 @@ $$\kappa(\lambda, r_\mathrm{med}) = \frac{3 \langle r^2 Q_\mathrm{ext}(m, 2\pi r
 
 each average over that distribution, $\rho$ the bulk density and $m = n + ik$ the refractive index. The layer optical
 depth is $X \kappa\, \Delta P / g$, as for the power law. The width $\sigma$ (`aerosol_ln_sigma`, in ln r) is the case's:
-a table is built at one width and the build refuses a table of another.
+a table is built at one width and the build refuses a table of another. The file names its species, and a file of
+one species under another's name is refused.
 
 $Q_\mathrm{ext}$ is the Mie series (Bohren & Huffman 1983, chapter 4 and appendix A): the logarithmic derivative of
 $\psi_n(mx)$ by downward recurrence, started $16 + 8 |mx|^{1/3}$ orders above the larger of $|mx|$ and the last order
@@ -125,7 +126,8 @@ where the series cancels, the expansion in powers of $x$ replaces it (Bohren & H
 
 `fetch_aerosol` builds one table per species, offline: 81 median radii from 0.001 to 10 um, wavelengths from 0.9 to
 16 um at R = 2000, the size average taken over 7 $\sigma$ either side of the median (small grains at short wavelengths
-weight the integrand by $r^6$, which puts its peak $6\sigma^2$ above the median). The refractive indices are the
+weight the integrand by $r^6$, which puts its peak $6\sigma^2$ above the median; a width above 0.5 would move that
+peak toward the window's edge, so no wider table is built). The refractive indices are the
 compilation of Kitzmann & Heng (2018), read at one pinned commit of its repository and checked against a recorded
 hash; a species' name is the compilation's file stem, which states the polymorph:
 

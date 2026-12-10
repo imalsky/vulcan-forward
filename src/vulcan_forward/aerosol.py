@@ -22,7 +22,7 @@ __all__ = ["AerosolTable", "band_mean", "build_table", "load_table", "table_path
 # Spheres are evaluated in this many blocks of similar size, so that the small ones stop at their own series length:
 # it sets the build's cost, not the table.
 RADIUS_BLOCKS = 8
-TABLE_FORMAT = 1  # the file layout's version, checked at load
+TABLE_FORMAT = 2  # the file layout's version, checked at load
 
 
 class AerosolTable(NamedTuple):
@@ -83,8 +83,11 @@ def build_table(
             f"optical constants span {wl_um[0]:g}-{wl_um[-1]:g} um and do not cover the table's "
             f"{wl_lo:g}-{wl_hi:g} um: nothing is extrapolated."
         )
-    if not (density_g_cm3 > 0.0 and ln_sigma > 0.0):
-        raise ValueError(f"density_g_cm3={density_g_cm3!r} and ln_sigma={ln_sigma!r} must be positive")
+    if not (density_g_cm3 > 0.0 and 0.0 < ln_sigma <= constants.AEROSOL_LN_SIGMA_MAX):
+        raise ValueError(
+            f"density_g_cm3={density_g_cm3!r} must be positive and ln_sigma={ln_sigma!r} in "
+            f"(0, {constants.AEROSOL_LN_SIGMA_MAX:g}]: the size window is not converged for a wider distribution."
+        )
     wl = np.geomspace(wl_lo, wl_hi, int(np.ceil(np.log(wl_hi / wl_lo) * constants.AEROSOL_RESOLUTION)) + 1)
     m = np.interp(np.log(wl), np.log(wl_um), n) + 1j * np.interp(np.log(wl), np.log(wl_um), k)
 
@@ -160,8 +163,8 @@ def load_table(name: str, ln_sigma: float | None, band_edges_cm: np.ndarray) -> 
     Raises
     ------
     ValueError
-        On an unknown species, an unstated width, a table of another format, width or radius grid, or bands outside
-        the table's wavelengths.
+        On an unknown species, an unstated width, a table of another format, species or width, a radius grid that
+        is not uniform, or bands outside the table's wavelengths.
     FileNotFoundError
         If the table is not installed; the message gives the fetch command.
     """
@@ -177,8 +180,10 @@ def load_table(name: str, ln_sigma: float | None, band_edges_cm: np.ndarray) -> 
     if not path.is_file():
         raise FileNotFoundError(f"no aerosol table at {path}. Build it once, offline: {build}")
     with np.load(path, allow_pickle=False) as data:
-        if int(data["format"]) != TABLE_FORMAT:
-            raise ValueError(f"{path} has table format {int(data['format'])}, not {TABLE_FORMAT}: rebuild it")
+        if float(data["format"]) != TABLE_FORMAT:
+            raise ValueError(f"{path} has table format {float(data['format']):g}, not {TABLE_FORMAT}: rebuild it")
+        if str(data["species"]) != name:
+            raise ValueError(f"{path} holds species {str(data['species'])!r}, not {name!r}: rebuild it with {build}")
         wl, log10_r, kappa = data["wl_um"], data["log10_r_um"], data["kappa"]
         have, density, source = float(data["ln_sigma"]), float(data["density_g_cm3"]), str(data["source"])
     if have != ln_sigma:
