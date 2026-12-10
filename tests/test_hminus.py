@@ -9,6 +9,7 @@ cloud of the same opacity per gram, which ties its normalisation to the cloud-de
 from __future__ import annotations
 
 import importlib.util
+import itertools
 
 import numpy as np
 import pytest
@@ -50,6 +51,25 @@ def test_cross_section_matches_john_1988():
     a = [1.99654, -1.18267e-5, 2.64243e-6, -4.40524e-10, 3.23992e-14, -1.39568e-18, 2.78701e-23]
     wishart = 1e-18 * sum(c * (wl[:4] * 1e4) ** i for i, c in enumerate(a))
     np.testing.assert_allclose(got[:4], wishart, rtol=5e-3)
+
+
+def test_band_mean_resolves_a_thin_absorbing_part_next_to_the_threshold():
+    """A band the threshold cuts near its edge: the mean matches a fine quadrature to 2e-3 wherever the cut falls.
+
+    Subintervals across the whole band put too few nodes in the thin part blueward of the threshold (5.5 % too high
+    for one R = 1000 band).
+    """
+    nu0 = constants.UM_PER_CM / constants.HMINUS_BF_LAMBDA0_UM
+    for frac in (1e-3, 0.03, 0.5, 0.97):  # where the threshold sits in the middle band
+        edges = nu0 + 6.0 * (np.arange(4.0) - 2.0 + frac)  # cm^-1, about R = 1000
+        got = np.asarray(_rt_opacity._hminus_band_xs(edges))
+        want = []
+        for lo, hi in itertools.pairwise(edges):
+            cut = min(max(nu0, lo), hi)
+            nu = np.unique(np.concatenate([np.linspace(lo, cut, 2**14), np.linspace(cut, hi, 2**14)]))
+            sig = _rt_opacity._hminus_bf_cross_section(constants.UM_PER_CM / nu)
+            want.append(np.sum(0.5 * (sig[1:] + sig[:-1]) * np.diff(nu)) / (hi - lo))
+        np.testing.assert_allclose(got, want, rtol=2e-3, atol=0.0)
 
 
 @pytest.fixture(scope="module")

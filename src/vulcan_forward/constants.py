@@ -233,10 +233,9 @@ MIE_X_SERIES_MIN = 0.05
 # BHMIE's fixed 15 leaves a 1e-4 error in Q_ext for a weakly absorbing sphere at x = 1e4, where the start value does not
 # decay on the way down; this margin agrees with the Bessel-function form to 1e-9 there (tests/test_aerosol.py).
 MIE_START_MARGIN, MIE_START_MARGIN_CBRT = 16, 8.0
-# Wavenumber subintervals per band of the H- band mean: the mean of the piecewise-linear cross section on them, the
-# threshold an extra node. Against 1024 on the R = 1000 bands of 1-1.75 um: median 4e-9, at most 5e-4 in the band
-# next to the threshold, where the cross section is 2e-4 of its peak; 8e-8 of the peak in absolute terms (notes
-# "H- continuum").
+# Wavenumber subintervals per band of the H- band mean (per part, in the band the threshold splits): the mean of the
+# piecewise-linear cross section on them. Against 16384, on R = 1000 bands with the threshold at random places: at
+# most 1.2e-3, in the band the threshold splits (notes "H- continuum").
 HMINUS_BAND_SUBSTEPS = 16
 
 # ---- 4. Defaults a caller may override through the profile ----

@@ -269,8 +269,11 @@ def _hminus_bf_cross_section(wl_um: np.ndarray) -> np.ndarray:
 
 def _hminus_band_xs(band_edges_cm: np.ndarray) -> Array:
     """Return the band-mean H- bound-free cross section [nband], cm^2 per ion, over band edges in cm^-1 (ascending)."""
-    sub = np.linspace(band_edges_cm[:-1], band_edges_cm[1:], constants.HMINUS_BAND_SUBSTEPS + 1, axis=-1).ravel()
-    nu = np.unique(np.append(sub, constants.UM_PER_CM / constants.HMINUS_BF_LAMBDA0_UM))
+    # the threshold splits its band, and each part gets its own subintervals: sigma rises from 0 there as x^1.5, and
+    # subintervals across the whole band leave too few nodes in a thin absorbing part
+    nodes = np.unique(np.append(band_edges_cm, constants.UM_PER_CM / constants.HMINUS_BF_LAMBDA0_UM))
+    nodes = nodes[(nodes >= band_edges_cm[0]) & (nodes <= band_edges_cm[-1])]
+    nu = np.unique(np.linspace(nodes[:-1], nodes[1:], constants.HMINUS_BAND_SUBSTEPS + 1, axis=-1).ravel())
     return jnp.asarray(_aerosol.band_mean(nu, _hminus_bf_cross_section(constants.UM_PER_CM / nu), band_edges_cm))
 
 

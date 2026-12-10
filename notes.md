@@ -330,9 +330,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   coefficients were checked against exojax 2.6.0 and PICASO's `get_hminusbf`, not against the paper [M: the three
   agree to the digits printed]. Against Wishart (1979) as fitted in Gray (the form petitRADTRANS uses), within
   0.16 % from 0.5 to 1.5 um and 0.6 % at 1.6 um [M]; `tests/test_hminus.py` holds both.
-- Band mean [M]: 16 wavenumber pieces per band against 1024, on the R = 1000 bands of 1-1.75 um: median 4e-9, at most
-  5e-4 in the band next to the threshold, where the cross section is 2e-4 of its peak; at most 8e-8 of the peak in
-  absolute terms. Band centre against band mean: within 4.3e-5 below 1.6 um; the straddling band has a centre value of
+- Band mean [M]: 16 wavenumber pieces per band, and per part in the band the threshold splits, against 16384: at most
+  1.2e-3 on R = 1000 bands with the threshold at random places, the worst in the split band. Pieces across the whole
+  split band were 5.5 % too high in one R = 1000 band (25 % where the threshold sits at 3 % of the band), because too
+  few nodes fall in the thin absorbing part; `tests/test_hminus.py` holds the case. Band centre against band mean: within 4.3e-5 below 1.6 um; the straddling band has a centre value of
   zero and a mean of 1.1e-22 cm^2.
 - In the RT [M] (miniature 1.3-1.84 um, H2O 1e-3 in H2-He, 1500 K): `hminus=None` gives the old spectrum bitwise
   (`transmission_depth`, `transmission_depth_r`, the leave-one-out rows, against the code before the change);
