@@ -212,7 +212,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   pairwise sums with unequal weights swap sort order, so k and its derivative jump.
   Largest jump measured (W39b column, one VMR scanned through a crossing): 0.56 ppm
   native, 0.056 ppm at R = 100, rms 0.011 ppm; a 25-molecule fold on the same column is
-  no worse (0.35 ppm native) [M]. The rebin stays by decision ("Do not retry").
+  no worse (0.35 ppm native) [M]. The rebin stays by decision ("Approaches tried").
 - Leave-one-out: resort-rebin is not associative, so `ckd._fold_wo` gives each wo output
   the exact op sequence of a naive refold with the zero operand; consumers gate
   max|diff| = 0.
@@ -396,7 +396,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   weights as payload. 25.3 ms per spectrum (4.25x); a 2376-row RT pass 256.0 -> 60.2 s.
   Depths bitwise on all 3,920,400 values, log L bitwise on 2376/2376, jvp bitwise, vjp
   within 1.6e-14 relative [M]. The sort is then still 51% of the stage (11.7 ms per
-  spectrum); the alternatives measured against it are under "Do not retry".
+  spectrum); the alternatives measured against it are under "Approaches tried".
 
 ## Geometry and anchors
 
@@ -803,7 +803,7 @@ per-theta re-anchoring stay; the other items stay live as model choices.
   abundance source (the C-H-N-O-S networks carry neither atom), a haze model and a petitRADTRANS reference with the
   alkalis. The size of the K line's red wing inside the current band is not measured.
 
-## Do not retry
+## Approaches tried
 
 - RT-stage sort alternatives on the GH200, against the adopted 25.3 ms per spectrum: an
   unrolled searchsorted (24.4 ms, bitwise), index gather (26.9-36.8 ms), compare_all (not

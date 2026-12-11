@@ -20,7 +20,7 @@ planning work and compare a result with it before calling work done; never edit 
 maintainer's; never edit it unasked), `notes.md` (the results and the evidence behind
 the rules below, by topic section, never a dated history), `todo.md` (open work: read it first; open or close items in
 the same pass) and this file (directions only). Any other hand-written `.md` file goes in `docs/`. Name a notes section
-by its heading. Record a rejected approach in notes "Do not retry" in the same pass. Format: the `doc-upkeep` skill;
+by its heading. Record a rejected approach in notes "Approaches tried" in the same pass. Format: the `doc-upkeep` skill;
 policy: the project-root `CLAUDE.md`.
 
 ## Setup and commands
@@ -149,7 +149,7 @@ policy: the project-root `CLAUDE.md`.
   without a required gas lists it at zero mixing ratio. Never make the engine fill that list in, and change a set or a
   range only with the table test and a measured reason (notes "Opacity: correlated-k on ExoMolOP").
 - Mixtures use random-overlap resort-rebin in `ckd.overlap`: keep it despite its jumps where pairwise sums swap order
-  (notes "Do not retry"). It is non-associative, so `_fold_wo` keeps the zero folded in the exact naive order.
+  (notes "Approaches tried"). It is non-associative, so `_fold_wo` keeps the zero folded in the exact naive order.
 - Emission runs `_run_emis_ckd_linsap`, never `ArtEmisPure.run_ckd`, and `ibased_linsap`, never `ibased`. The
   g-major/band-minor flatten and flux-side g-weighting are pinned (`tests/test_emission_solver.py`); the linsap source
   lives at the layer boundaries via `_boundary_temperature` (notes "Emission solver and gravity").
