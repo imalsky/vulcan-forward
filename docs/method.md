@@ -137,8 +137,10 @@ hash; a species' name is the compilation's file stem, which states the polymorph
 | `SiO2_alpha` | crystalline alpha quartz, measured at 928 K | Zeidler et al. (2013); Philipp, in Palik (1985) | 2.648 |
 | `MgSiO3_amorph_sol-gel` | amorphous enstatite | Jäger et al. (2003) | 3.194 |
 | `Mg2SiO4_amorph_sol-gel` | amorphous forsterite | Jäger et al. (2003) | 3.214 |
+| `SiO` | amorphous silicon monoxide | Wetzel et al. (2013); Philipp, in Palik (1985) | 2.18 |
 
-The densities are exojax's, and the crystal's stands in for the glass: $\kappa \propto 1/\rho$, so another density only
+The densities are exojax's, and the crystal's stands in for the glass; SiO, which exojax lacks, takes the bulk value
+Wetzel et al. (2013) use (Hass & Salzberg 1954): $\kappa \propto 1/\rho$, so another density only
 rescales the fitted $X$. At the build the RT reads the table named by the profile's `aerosol`, averages it over each
 band (the exact mean of the table's piecewise-linear $\kappa$ in wavenumber) and keeps $\ln \kappa$. A call
 interpolates $\ln \kappa$ linearly in $\log_{10} r_\mathrm{med}$. A radius outside the table raises when the call is

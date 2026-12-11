@@ -36,6 +36,7 @@ _SOURCE_SHA256 = {
     "SiO2_alpha": "93d94e2bc379e7fdc3799d4bdf4d52df77d8600c2d719bbbf51ccfcdb0894372",
     "MgSiO3_amorph_sol-gel": "5173375d846550a6f16d1435f975bb7a1f71d5e3439519db4d9b2fa3d1ae4885",
     "Mg2SiO4_amorph_sol-gel": "a43d15d93f92a22e74d62354b52608298964482b7f0c293200ca826fdbd36c23",
+    "SiO": "95b81954dad216e9aebde98863c05ff1f5303da60a6afdbecdec4bc389f7dfec",
 }
 
 

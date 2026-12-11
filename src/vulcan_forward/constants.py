@@ -197,11 +197,13 @@ ELEMENTAL_REPAIR_ITERS = 3
 # The aerosol: bulk density, g cm^-3, by species. The name is the file stem in the optical-constant compilation of
 # Kitzmann & Heng (2018), which states the polymorph. Values: exojax 2.6.0 ``condensate_substance_density``, which
 # cites Lodders & Fegley (1998), table 1.18; the crystal's density stands in for the sol-gel glass. The opacity per gram
-# scales as 1 / density, so a different density rescales the fitted mixing ratio and nothing else.
+# scales as 1 / density, so a different density rescales the fitted mixing ratio and nothing else. SiO, absent from
+# exojax's list: bulk SiO, 2.18 (Hass & Salzberg 1954), the value Wetzel et al. (2013) use for the films they measured.
 AEROSOL_DENSITY_G_CM3 = {
     "SiO2_alpha": 2.648,
     "MgSiO3_amorph_sol-gel": 3.194,
     "Mg2SiO4_amorph_sol-gel": 3.214,
+    "SiO": 2.18,
 }
 # The aerosol table's grids. Wavelength, um: log-spaced at AEROSOL_RESOLUTION across the 1-15 um band with a margin,
 # twice the band grid's resolving power. Median radius, log10 um: 0.001 to 10 um, the range of the published

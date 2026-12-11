@@ -149,7 +149,7 @@ extend-ignore-names = [
 "tools/**" = ["T20", "PLC0415"]
 
 [tool.codespell]
-ignore-words-list = "nd,radis,optin,statics"
+ignore-words-list = "nd,radis,optin,statics,hass"
 
 [tool.pytest.ini_options]
 minversion = "7.0"
