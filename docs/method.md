@@ -45,8 +45,12 @@ uniform temperature offset in K. A warm continuation carries three references: `
 
 The theta targets are column ratios to elemental H: He fixed, O and N times $Z$, C times $Z e^{c_o}$, S times
 $Z e^{s_o}$. A cold solve starts from the network's Gibbs equilibrium at the proposal's T-P and ratios; a warm solve from
-a converged column with only the composition increments applied through masks. Either way the guess goes through the
-repair: renormalize to $\sum_i n_i = M$ per layer, solve the linear system for one common factor per element's adjuster
+a converged column with only the composition increments applied through masks. A valid warm column whose increments
+the repair species cannot absorb (a repair factor at or below zero, or a negative density) starts cold instead, from
+the equilibrium at the proposal's own T-P and ratios (`starts_cold` says which, with no solve, so a caller can count
+them); a negative or non-finite warm column is still refused. The temperature does not move during the solve, so this
+start keeps its inventory: the erasure that made the retrieval shift a converged column came from scaling a start
+built at another temperature. Either way the guess goes through the repair: renormalize to $\sum_i n_i = M$ per layer, solve the linear system for one common factor per element's adjuster
 species (He; H2O; CO and CH4; N2; H2S), and repeat. The residual is about $10^{-15}$ relative; `audit_init` measures it.
 
 ### Fixed-O C/O guess

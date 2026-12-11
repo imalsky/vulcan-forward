@@ -110,21 +110,15 @@ class _ChemSetup:
     ) -> tuple[Any, Any]:
         """Build the initial runner state and atmosphere for one proposal.
 
-        With ``warm_y``, start from that converged column. The projection fixes each layer's total at M and the
+        With ``warm_y``, start from that converged column, or from the equilibrium where that start is not physical
+        (``starts_cold``). The projection fixes each layer's total at M and the
         layer-summed column ratios to H at the theta targets, not the operator-weighted inventory the element budget
         tracks, so two starts at one theta can carry different weighted inventories.
         """
         spec_atm, state0 = self.spec_atm, self.state0
         nz, ni = state0.y.shape
-        # One column per solve: a (1, ni) column would broadcast and seed every layer from one layer. Shapes are static,
-        # so this runs under jit and vmap.
-        if warm_y is not None and jnp.shape(warm_y) != (nz, ni):
-            raise ValueError(
-                f"warm_y has shape {tuple(jnp.shape(warm_y))}: one converged "
-                f"column of shape ({nz}, {ni}) is expected per solve "
-                f"(batched callers pass ({nz}, {ni}) per lane, i.e. "
-                f"(N, {nz}, {ni}) stacked)."
-            )
+        if warm_y is not None:
+            _check_warm_shape(warm_y, nz, ni)
         _p = self._as_params(theta)
         lnZ, c_o, lnKzz, s_o = _p.lnZ, _p.c_o, _p.lnKzz, _p.s_o
 
@@ -136,13 +130,20 @@ class _ChemSetup:
         Ti = 0.5 * (T[:-1] + T[1:])
         Kzz_eff = self.atm_static.Kzz * jnp.exp(lnKzz)
 
-        if warm_y is None:
-            y0p = self._eq_seed(T, self.elem.targets(lnZ, c_o, s_o), M)
-        else:
-            y0p = self.elem.guess(lnZ, c_o, s_o, warm_y, lnZ_ref, c_o_ref, s_o_ref)
+        y0p, min_adj = self.elem.project(self._eq_seed(T, self.elem.targets(lnZ, c_o, s_o), M), M, lnZ, c_o, s_o)
+        if warm_y is not None:
+            y_w, adj_w = self.elem.project(
+                self.elem.guess(lnZ, c_o, s_o, warm_y, lnZ_ref, c_o_ref, s_o_ref), M, lnZ, c_o, s_o
+            )
+            # A valid warm column whose composition its repair species cannot absorb starts cold instead, from the
+            # equilibrium at this T-P and composition: T does not move in the solve, so the start keeps its inventory
+            # (notes "Design records", Two-stage solve). A negative or non-finite warm_y is the caller's error.
+            fallback = _warm_start_fallback(warm_y, y_w, adj_w)
+            y0p = jnp.where(fallback, y0p, y_w)
+            min_adj = jnp.where(fallback, min_adj, adj_w)
 
         # atom_ini comes from the repaired column, so the conservation anchor matches the initial gas.
-        y0p = _physical_start(*self.elem.project(y0p, M, lnZ, c_o, s_o))
+        y0p = _physical_start(y0p, min_adj)
         ymix0 = y0p / M[:, None]
         atom_ini_new = jnp.einsum("zi,ia->a", y0p, self.compo_run)  # runner atom order
         pv_T = state0.pv._replace(n_0=M, r_Tco=T, Kzz=Kzz_eff, atom_ini=atom_ini_new)
@@ -212,11 +213,12 @@ class _ChemSetup:
         """Return ``_prep`` with the carry's termination budget and diffusion blend seeded for the runner."""
         init, atm_T = self._prep(theta, warm_y=warm_y, lnZ_ref=lnZ_ref, c_o_ref=c_o_ref, s_o_ref=s_o_ref)
         carry = self.carry
-        blend = 1.0 if carry.use_vm_mol else 0.0
+        blend = jnp.float64(1.0 if carry.use_vm_mol else 0.0)
         if warm_y is not None and carry.hybrid:
-            blend = 0.0
+            # A warm start skips the upwind phase; one that fell back to the equilibrium starts as a cold solve does.
+            blend = jnp.where(self.starts_cold(theta, warm_y, lnZ_ref, c_o_ref, s_o_ref), blend, 0.0)
         return init._replace(
-            hybrid_use_vm=jnp.float64(blend),
+            hybrid_use_vm=blend,
             count_min_dyn=jnp.int32(carry.count_min),
             count_max_dyn=jnp.int32(carry.count_max),
             runtime_dyn=jnp.float64(carry.runtime),
@@ -326,6 +328,25 @@ class _ChemSetup:
         guess = self.elem.guess(_p.lnZ, _p.c_o, _p.s_o, warm_y, lnZ_ref, c_o_ref, s_o_ref)
         return _physical_ok(*self.elem.project(guess, self.pco / (kb * T), _p.lnZ, _p.c_o, _p.s_o))
 
+    def starts_cold(
+        self,
+        theta: ChemParams | Array,
+        warm_y: Array,
+        lnZ_ref: Array | float = 0.0,
+        c_o_ref: Array | float = 0.0,
+        s_o_ref: Array | float = 0.0,
+    ) -> Array:
+        """Return whether a solve given ``warm_y`` [nz, ni] starts cold from the equilibrium instead, without a solve.
+
+        True where ``warm_y`` is a valid column but its warm start is not physical (``warm_start_ok`` False). A caller
+        counts these. Runs under jit and vmap. Arguments as ``warm_start_ok``.
+        """
+        _check_warm_shape(warm_y, *self.state0.y.shape)
+        _p = self._as_params(theta)
+        T = self.T_base + _p.tp[0] if self.tp_eval is None else self.tp_eval(_p.tp, self.p_bar)
+        guess = self.elem.guess(_p.lnZ, _p.c_o, _p.s_o, warm_y, lnZ_ref, c_o_ref, s_o_ref)
+        return _warm_start_fallback(warm_y, *self.elem.project(guess, self.pco / (kb * T), _p.lnZ, _p.c_o, _p.s_o))
+
     def audit_init(
         self,
         theta: ChemParams | Array,
@@ -364,11 +385,15 @@ class _ChemSetup:
             iS = names.index("S")
             out["dln_SO_achieved"] = float(np.log((ratios[iS] / ratios[iO]) / (baseline[iS] / baseline[iO])))
         # Project the raw guess: projecting the already-repaired y would always report a factor near 1.
-        if warm_y is None:
+        out["warm_start_fallback"] = False
+        if warm_y is not None:
+            y_w, min_adj = elem.project(
+                elem.guess(lnZ, c_o, s_o, warm_y, lnZ_ref, c_o_ref, s_o_ref), jnp.asarray(Mn), lnZ, c_o, s_o
+            )
+            out["warm_start_fallback"] = bool(_warm_start_fallback(warm_y, y_w, min_adj))
+        if warm_y is None or out["warm_start_fallback"]:
             y_guess = self._eq_seed(init.pv.r_Tco, jnp.asarray(tg), jnp.asarray(Mn))
-        else:
-            y_guess = elem.guess(lnZ, c_o, s_o, warm_y, lnZ_ref, c_o_ref, s_o_ref)
-        _yg, min_adj = elem.project(y_guess, jnp.asarray(Mn), lnZ, c_o, s_o)
+            _yg, min_adj = elem.project(y_guess, jnp.asarray(Mn), lnZ, c_o, s_o)
         out["min_repair_factor"] = float(min_adj)
         ai = np.asarray(init.pv.atom_ini, dtype=np.float64)
         a_run = y @ np.asarray(self.compo_run, dtype=np.float64)
@@ -391,6 +416,22 @@ def _float64_leaves(p: ChemParams | Array) -> ChemParams | Array:
 def _physical_ok(y0: Array, min_adj: Array) -> Array:
     """Whether a repaired start column [nz, ni] is physical: a repair factor > 0, every density finite and >= 0."""
     return (min_adj > 0.0) & jnp.all(jnp.isfinite(y0)) & jnp.all(y0 >= 0.0)
+
+
+def _check_warm_shape(warm_y: Array, nz: int, ni: int) -> None:
+    # One column per solve: a (1, ni) column would broadcast and seed every layer from one layer. Shapes are static,
+    # so this runs under jit and vmap.
+    if jnp.shape(warm_y) != (nz, ni):
+        raise ValueError(
+            f"warm_y has shape {tuple(jnp.shape(warm_y))}: one converged column of shape ({nz}, {ni}) is expected "
+            f"per solve (batched callers pass ({nz}, {ni}) per lane, i.e. (N, {nz}, {ni}) stacked)."
+        )
+
+
+def _warm_start_fallback(warm_y: Array, y0: Array, min_adj: Array) -> Array:
+    """Say whether a solve from a valid ``warm_y`` [nz, ni] starts cold: its repaired guess ``y0`` is not physical."""
+    valid = jnp.all(jnp.isfinite(warm_y)) & jnp.all(warm_y >= 0.0)
+    return valid & jnp.logical_not(_physical_ok(y0, min_adj))
 
 
 def _physical_start(y0: Array, min_adj: Array) -> Array:
