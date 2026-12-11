@@ -1,4 +1,3 @@
-# size-limit-ok: numpydoc on every observable; a consumer's contract test reads this file as text, so it stays whole
 """Radiative transfer: correlated-k opacities, geometry anchors, transmission depth and emergent flux.
 
 ``build_rt_model`` builds the band grid from the ExoMolOP tables named in the profile, the two CIA tables and an
@@ -34,7 +33,7 @@ from vulcan_forward._rt_geometry import (
     _photosphere_lnp,
     _radius_at,
 )
-from vulcan_forward._rt_opacity import _accumulate_dtau_ckd, _ckd_dtau_batch, _hminus_band_xs, _load_cia
+from vulcan_forward._rt_opacity import _accumulate_dtau_ckd, _ckd_dtau_batch, _load_cia
 
 if TYPE_CHECKING:
     from exojax.opacity import OpaCIA
@@ -149,7 +148,6 @@ class _Transmission:
         cloud: Array | None = None,
         deck: Array | float | None = None,
         aerosol: Array | None = None,
-        hminus: Array | float | None = None,
     ) -> Array:
         """Return the transit depth (R_p(lambda)/R_star)^2 from ART-grid profiles.
 
@@ -171,8 +169,6 @@ class _Transmission:
             log10 pressure (bar) of an opaque grey deck.
         aerosol : jax.Array [2], optional
             ``[log10 mass mixing ratio, log10 median radius (um)]`` of the profile's ``aerosol`` condensate.
-        hminus : float, optional
-            log10 number fraction of H-, the same in every layer: its bound-free continuum, shortward of 1.6419 um.
 
         Returns
         -------
@@ -196,7 +192,6 @@ class _Transmission:
             rayleigh_xs=self.rayleigh_xs,
             deck=deck,
             aerosol=aerosol,
-            hminus=hminus,
         )
         Rp2 = art.run_ckd(dtau_g, T_art, mmw_art, Rp_btm, g_btm, self.opacities.ckd_pack.gw)
         return Rp2 * (Rp_btm / self.rstar_cm) ** 2
@@ -214,7 +209,6 @@ class _Transmission:
         lnM: Array | float = 0.0,
         deck: Array | float | None = None,
         aerosol: Array | None = None,
-        hminus: Array | float | None = None,
     ) -> Array | tuple[Array, Array]:
         """Return ``transmission_depth`` with the reference radius scaled at fixed planet mass.
 
@@ -251,8 +245,6 @@ class _Transmission:
             log10 pressure (bar) of an opaque grey deck.
         aerosol : jax.Array [2], optional
             ``[log10 mass mixing ratio, log10 median radius (um)]`` of the profile's ``aerosol`` condensate.
-        hminus : float, optional
-            log10 number fraction of H-, the same in every layer: its bound-free continuum, shortward of 1.6419 um.
 
         Returns
         -------
@@ -279,13 +271,7 @@ class _Transmission:
             )
 
         column = (art, *self.opacities, vmr, vmr_h2, vmr_he, T_art, mmw_art, g_prof)
-        extinction: dict[str, Any] = {
-            "cloud": cloud,
-            "rayleigh_xs": self.rayleigh_xs,
-            "deck": deck,
-            "aerosol": aerosol,
-            "hminus": hminus,
-        }
+        extinction: dict[str, Any] = {"cloud": cloud, "rayleigh_xs": self.rayleigh_xs, "deck": deck, "aerosol": aerosol}
         if wo_mols is None:
             return _finish(_accumulate_dtau_ckd(*column, **extinction))
         depth, rows = _ckd_dtau_batch(*column, list(wo_mols), _finish, **extinction)
@@ -339,7 +325,6 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
         ckd_pack.aerosol = _aerosol.load_table(str(profile["aerosol"]), profile.get("aerosol_ln_sigma"), edges)
     elif profile.get("aerosol_ln_sigma") is not None:
         raise ValueError("profile['aerosol_ln_sigma'] is set without profile['aerosol']: it cannot act.")
-    ckd_pack.hminus_xs = _hminus_band_xs(np.asarray(ckd_pack.band_edges, dtype=np.float64))  # for ``hminus``
     ptop = float(profile.get("art_ptop_bar", constants.ART_PTOP_BAR))
     pbtm = float(profile["art_pbtm_bar"])
     if not (0.0 < ptop < pbtm):

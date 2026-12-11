@@ -1,4 +1,4 @@
-"""Optical depth for the RT: line opacity from the k-tables plus CIA, Rayleigh, the cloud terms, the aerosol and H-.
+"""Optical depth for the RT: line opacity from the k-tables plus CIA, Rayleigh, the cloud terms and the aerosol.
 
 Loads the CIA tables. Imports exojax, so it follows ``vulcan_chem`` as ``exojax_rt`` does.
 """
@@ -15,7 +15,7 @@ from exojax.atm.simple_clouds import powerlaw_clouds
 from exojax.database.contdb import CdbCIA
 from exojax.opacity import OpaCIA
 
-from vulcan_forward import aerosol as _aerosol, ckd, constants, paths
+from vulcan_forward import ckd, constants, paths
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -124,7 +124,6 @@ def _accumulate_dtau_ckd(
     rayleigh_xs: tuple[Array, Array] | None = None,
     deck: Array | float | None = None,
     aerosol: Array | None = None,
-    hminus: Array | float | None = None,
 ) -> Array:
     """Return the optical depth per layer, g-ordinate and band, [nlayer, ng, nband].
 
@@ -136,7 +135,7 @@ def _accumulate_dtau_ckd(
     ok = _column_ok(T_art, mmw_art, {**{key: vmr[key] for key in mols}, "H2": vmr_h2, "He": vmr_he})
     dts = jnp.stack([_ckd_dt_one(art, pack, key, molmass, vmr[key], T_art, mmw_art, g_prof, P) for key in mols])
     cont = _ckd_continuum(
-        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol, hminus
+        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol
     )
     return ckd.fold(dts, pack.gg, pack.gw) + jnp.where(ok, cont, jnp.nan)[:, None, :]
 
@@ -174,16 +173,14 @@ def _ckd_continuum(
     rayleigh_xs: tuple[Array, Array] | None,
     deck: Array | float | None = None,
     aerosol: Array | None = None,
-    hminus: Array | float | None = None,
 ) -> Array:
-    """Return the band continuum [nlayer, nband]: CIA, Rayleigh, the cloud terms, the aerosol and H- bound-free.
+    """Return the band continuum [nlayer, nband]: CIA, Rayleigh, the power-law cloud, the grey deck and the aerosol.
 
     ``cloud`` is ``[log10 kappac0 (cm^2/g at constants.CLOUD_NUC0), alphac]`` for exojax's ``powerlaw_clouds``;
     ``rayleigh_xs`` is ``(xs_h2, xs_he)``, each [nband]; ``deck`` is the log10 pressure (bar) below which layers get the
     opaque grey ``constants.CLOUD_DECK_TAU``, through a logistic step in ln P so the deck stays differentiable;
     ``aerosol`` is ``[log10 mass mixing ratio, log10 median radius (um)]`` of the condensate ``pack.aerosol`` holds,
-    uniformly mixed; ``hminus`` is the log10 number fraction of H-, the same in every layer, absorbing with the
-    band-mean bound-free cross section ``pack.hminus_xs``. A consumer passes any of them, alone or together.
+    uniformly mixed. A consumer passes any of the three, alone or together.
     """
 
     def _cia(opa_: OpaCIA, va: Array, vb: Array) -> Array:
@@ -208,10 +205,6 @@ def _ckd_continuum(
     if aerosol is not None:
         kappa_a = 10.0 ** aerosol[0] * _aerosol_kappa(pack.aerosol, aerosol[1])  # per gram of atmosphere, as kappa_c
         cont = cont + kappa_a[None, :] * (jnp.asarray(art.dParr)[:, None] * constants.BAR_CGS / g_prof)
-    if hminus is not None:
-        # A number fraction X: dtau = X sigma dP / (mu m_u g), exojax's volume-mixing-ratio form with mass = mu.
-        x_hminus = _hminus_fraction(hminus) * jnp.ones_like(mmw_art)
-        cont = cont + art.opacity_profile_xs(pack.hminus_xs, x_hminus, mmw_art, g_prof)
     if deck is not None:
         lnp = jnp.log(jnp.asarray(art.pressure))
         step = jax.nn.sigmoid((lnp - jnp.asarray(deck) * jnp.log(10.0)) / constants.CLOUD_DECK_WIDTH_LNP)  # (nlayer,)
@@ -245,38 +238,6 @@ def _aerosol_kappa(table: AerosolTable | None, log10_r_um: Array) -> Array:
     return jnp.where(inside, jnp.exp(log_kappa), jnp.nan)
 
 
-def _hminus_fraction(log10_x: Array | float) -> Array:
-    """Return the H- number fraction 10^log10_x: a non-finite or positive value raises when eager, is NaN under jit."""
-    ok = jnp.isfinite(log10_x) & (log10_x <= 0.0)
-    if not isinstance(ok, jax.core.Tracer) and not bool(ok):
-        raise ValueError(
-            f"hminus = {float(log10_x)!r}: the log10 H- number fraction must be finite and at most 0. "
-            "Reject the draw: nothing is clamped."
-        )
-    return jnp.where(ok, 10.0 ** jnp.asarray(log10_x), jnp.nan)
-
-
-def _hminus_bf_cross_section(wl_um: np.ndarray) -> np.ndarray:
-    """Return the H- bound-free cross section of John (1988), eq. 4, cm^2 per ion, at wavelengths in um.
-
-    Zero past the photodetachment threshold, where x = 1/lambda - 1/lambda_0 is clipped to 0.
-    """
-    wl = np.asarray(wl_um, dtype=np.float64)
-    x = np.maximum(1.0 / wl - 1.0 / constants.HMINUS_BF_LAMBDA0_UM, 0.0)
-    series = sum(c * x ** (0.5 * n) for n, c in enumerate(constants.HMINUS_BF_COEFFS))  # John's n - 1 = 0..5
-    return constants.HMINUS_BF_SCALE_CM2 * wl**3 * x**1.5 * series
-
-
-def _hminus_band_xs(band_edges_cm: np.ndarray) -> Array:
-    """Return the band-mean H- bound-free cross section [nband], cm^2 per ion, over band edges in cm^-1 (ascending)."""
-    # the threshold splits its band, and each part gets its own subintervals: sigma rises from 0 there as x^1.5, and
-    # subintervals across the whole band leave too few nodes in a thin absorbing part
-    nodes = np.unique(np.append(band_edges_cm, constants.UM_PER_CM / constants.HMINUS_BF_LAMBDA0_UM))
-    nodes = nodes[(nodes >= band_edges_cm[0]) & (nodes <= band_edges_cm[-1])]
-    nu = np.unique(np.linspace(nodes[:-1], nodes[1:], constants.HMINUS_BAND_SUBSTEPS + 1, axis=-1).ravel())
-    return jnp.asarray(_aerosol.band_mean(nu, _hminus_bf_cross_section(constants.UM_PER_CM / nu), band_edges_cm))
-
-
 def _ckd_dtau_batch(
     art: ArtTransPure | ArtEmisPure,
     pack: SimpleNamespace,
@@ -296,7 +257,6 @@ def _ckd_dtau_batch(
     rayleigh_xs: tuple[Array, Array] | None = None,
     deck: Array | float | None = None,
     aerosol: Array | None = None,
-    hminus: Array | float | None = None,
 ) -> tuple[_Finished, list[_Finished]]:
     """Return the full and leave-one-out observables in one pass over the k-fold.
 
@@ -312,7 +272,7 @@ def _ckd_dtau_batch(
     ok = _column_ok(T_art, mmw_art, {**{k: vmr[k] for k in mols}, "H2": vmr_h2, "He": vmr_he})
     dts = [_ckd_dt_one(art, pack, k, molmass, vmr[k], T_art, mmw_art, g_prof, P) for k in mols]
     cont = _ckd_continuum(
-        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol, hminus
+        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol
     )
     cont3 = jnp.where(ok, cont, jnp.nan)[:, None, :]
 

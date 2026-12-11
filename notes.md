@@ -8,14 +8,18 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.37.0 (on `main`, not released): 0.36.0 plus the corrected composition shift: one C/O compensation factor
+- Version 0.38.0 (on `main`, not released): 0.37.0 without the H- bound-free continuum, a breaking interface change:
+  `transmission_depth` and `transmission_depth_r` take no `hminus`, and the `HMINUS_*` constants are gone (the
+  maintainer decided; "Superseded designs"). A call without `hminus` gives the 0.37.0 spectrum [I: the RT source
+  equals its pre-H- form].
+  0.37.0: 0.36.0 plus the corrected composition shift: one C/O compensation factor
   for the column, a carbon knob that leaves sulfur carriers alone, a sulfur increase added as H2S, and sulfur repaired
   on H2S and CS2 ("Cold start, abundance map, carbon repair"). Warm and stage-2 starts change; cold starts change only
   through the sulfur repair group.
   0.36.0: 0.35.0 plus the aerosol continuum, a condensate's Mie extinction from a
   table built offline, with the profile keys `aerosol` and `aerosol_ln_sigma` and the `aerosol` argument of the two
   transmission functions ("Aerosol"), and the H- bound-free continuum, the `hminus` argument of the same functions
-  ("H- continuum"). Nothing else moves: a profile without the keys, and a call without `hminus`, give the 0.35.0
+  (removed in 0.38.0). Nothing else moves: a profile without the keys, and a call without `hminus`, give the 0.35.0
   spectrum.
   0.35.0: 0.34.0 without the `omit_core_molecules` profile key and the `omitted`
   argument of `constants.check_core_molecules`, a breaking interface change ("Opacity: correlated-k on ExoMolOP"),
@@ -41,7 +45,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a
   config file that omits a key),
   `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`.
-- Consumers: vulcan-retrieval floors `>=0.36.0` and its `requirements-hpc.txt` pins that version's commit;
+- Consumers: vulcan-retrieval floors `>=0.38.0` and its `requirements-hpc.txt` pins that version's commit;
   jwst-transit-authority (the planner) floors `>=0.33.0` and pins `afa6f98` in `deploy/pins.env`. It sends no
   `omit_core_molecules`, so it runs on either engine.
 - Production: the WASP-39b baseline v2 nautilus run used `d26e9d3` (0.28.0, tag
@@ -52,8 +56,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   included, solved the 2021 `SNCHO_photo_network.txt` (89 species).
 - Normal tier: plain `pytest tests`. CI runs it serially on Python 3.10, 3.11 and 3.12,
   single-threaded XLA, numpy<2, vulcan3 from `imalsky/VULCAN3@main`, no exojax (the RT
-  tests skip). Readings [M]: daw, `-n 2`, single-threaded XLA: 135 passed / 8
-  skipped, line coverage 90.6 %. CI's `coverage` job (exojax, no data tree, `fail_under` 80), read here: 125 passed / 12
+  tests skip). Readings [M]: daw, single-threaded XLA: 0.38.0 at `-n 10`, 204 passed / 25
+  skipped; line coverage 90.6 % at an earlier tree. CI's `coverage` job (exojax, no data tree, `fail_under` 80), read here: 125 passed / 12
   skipped, 90.5 %.
 - Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the five `@FULL`
   queue/gradient tests and the 8-species pRT case. At `-n 6 --dist worksteal`, single-threaded
@@ -378,30 +382,6 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   data hashes the file (vulcan-retrieval does).
 - Not done: the term in emission (the solver is pure absorption, so `build_emis_model` refuses a column that carries
   an aerosol); a cloud top or base; a second material in one run.
-
-## H- continuum
-
-- What it is: H- photodetachment as a band continuum with one free number, `hminus` = log10 of the H- number
-  fraction, the same in every layer, transmission only (`docs/method.md` "H- bound-free"). Asked for a giant-planet
-  transmission survey, as a free constant abundance in the style of POSEIDON's bound-free H- (the maintainer named
-  Louie et al. 2025, WASP-17 b with NIRISS [I: not opened here]). No free-free term (it needs an electron density)
-  and no Saha balance. `oracle.md` "Not modelled, by scope" still says "no H- continuum": the maintainer's to update.
-- Cross section: John (1988) eq. 4, written here in numpy. exojax 2.6.0 has the same coefficients in
-  `exojax.database.hminus.bound_free_absorption`, but the cross section sits inside a function that multiplies it by
-  the Saha factor, and it gives NaN exactly at the threshold (a 0 x^(-1/2) term), so it is not reused. The
-  coefficients were checked against exojax 2.6.0 and PICASO's `get_hminusbf`, not against the paper [M: the three
-  agree to the digits printed]. Against Wishart (1979) as fitted in Gray (the form petitRADTRANS uses), within
-  0.16 % from 0.5 to 1.5 um and 0.6 % at 1.6 um [M]; `tests/test_hminus.py` holds both.
-- Band mean [M]: 16 wavenumber pieces per band, and per part in the band the threshold splits, against 16384: at most
-  1.2e-3 on R = 1000 bands with the threshold at random places, the worst in the split band. Pieces across the whole
-  split band were 5.5 % too high in one R = 1000 band (25 % where the threshold sits at 3 % of the band), because too
-  few nodes fall in the thin absorbing part; `tests/test_hminus.py` holds the case. Band centre against band mean: within 4.3e-5 below 1.6 um; the straddling band has a centre value of
-  zero and a mean of 1.1e-22 cm^2.
-- In the RT [M] (miniature 1.3-1.84 um, H2O 1e-3 in H2-He, 1500 K): `hminus=None` gives the old spectrum bitwise
-  (`transmission_depth`, `transmission_depth_r`, the leave-one-out rows, against the code before the change);
-  log10 X = -30 is None to 1e-13; at -7 the bands redward of the threshold are bitwise unchanged and every band
-  shortward is deeper, by 2e-6 to 4.6e-4 in depth. The term equals a grey cloud of opacity X sigma_band / (mu m_u)
-  per gram in each band shortward, to 2.4e-10; the test fails with mu removed.
 
 ## RT speed (speed2_rt)
 
@@ -807,6 +787,9 @@ per-theta re-anchoring stay; the other items stay live as model choices.
   build whose column was never the returned seed and whose bit nothing gated on (every
   solve certifies itself). Removed in 0.29.0 (`1c68022`); the first real solve compiles
   the runner. `p_ref_emission_bar` as a profile key went in the same commit.
+- The H- bound-free continuum (0.36.0-0.37.0): the `hminus` argument of the transmission functions, a free
+  constant H- number fraction with the John (1988) cross section, transmission only. Dropped because the maintainer
+  decided to remove it (the oracle scopes H- out). Last in `c1982c6`.
 
 ## Ideas not adopted
 

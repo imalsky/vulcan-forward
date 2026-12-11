@@ -43,10 +43,6 @@ __all__ = [
     "HITRAN_BANDS_PER_CHUNK",
     "HITRAN_WING_CM1",
     "HITRAN_XS_POINTS_PER_BAND",
-    "HMINUS_BAND_SUBSTEPS",
-    "HMINUS_BF_COEFFS",
-    "HMINUS_BF_LAMBDA0_UM",
-    "HMINUS_BF_SCALE_CM2",
     "KZZ_P_REF_BAR",
     "K_B_CGS",
     "K_FLOOR",
@@ -84,15 +80,6 @@ K_B_CGS = 1.380649e-16  # Boltzmann constant, erg/K
 M_U_CGS = 1.66053906660e-24  # atomic mass unit, g (mmw is in amu)
 BAR_CGS = 1.0e6  # dyn/cm^2 per bar
 UM_PER_CM = 1.0e4  # micron per cm: wavelength (um) = UM_PER_CM / wavenumber (cm^-1)
-
-# The H- bound-free (photodetachment) cross section of John (1988, A&A 193, 189), his eq. 4, cm^2 per H- ion, with the
-# wavelength lambda in um and x = 1/lambda - 1/HMINUS_BF_LAMBDA0_UM:
-# sigma = HMINUS_BF_SCALE_CM2 lambda^3 x^(3/2) sum_n C_n x^((n-1)/2), n = 1..6, and zero for lambda past the threshold.
-# The fit holds from 0.125 um to the threshold; the RT's band starts at 1 um. The C_n match exojax 2.6.0
-# (exojax.database.hminus) and PICASO's get_hminusbf.
-HMINUS_BF_LAMBDA0_UM = 1.6419  # photodetachment threshold, um
-HMINUS_BF_SCALE_CM2 = 1.0e-18
-HMINUS_BF_COEFFS = (152.519, 49.534, -118.858, 92.536, -34.194, 4.982)
 
 # Composition tables, mirrored from vulcan3.composition so this module stays import-light; vulcan_chem checks them at
 # build time and raises on drift.
@@ -247,10 +234,6 @@ MIE_X_SERIES_MIN = 0.05
 # BHMIE's fixed 15 leaves a 1e-4 error in Q_ext for a weakly absorbing sphere at x = 1e4, where the start value does not
 # decay on the way down; this margin agrees with the Bessel-function form to 1e-9 there (tests/test_aerosol.py).
 MIE_START_MARGIN, MIE_START_MARGIN_CBRT = 16, 8.0
-# Wavenumber subintervals per band of the H- band mean (per part, in the band the threshold splits): the mean of the
-# piecewise-linear cross section on them. Against 16384, on R = 1000 bands with the threshold at random places: at
-# most 1.2e-3, in the band the threshold splits (notes "H- continuum").
-HMINUS_BAND_SUBSTEPS = 16
 
 # ---- 4. Defaults a caller may override through the profile ----
 # The chemistry's network, atom list and config name, and the RT's planet geometry, bottom pressure and reference
