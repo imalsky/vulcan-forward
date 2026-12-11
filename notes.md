@@ -293,11 +293,19 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   - HAPI 1.3.0.0 (an independent per-line Voigt code) from the same lines, nu3 and
     nu1 + nu3 windows, 32 bands at 1000 K and 0.1 bar, through the same k(g) rule:
     band means within 8.4e-3, median 5.4e-4 [M]. The TIPS-2017 build (below) was 7.8 % off
-    in one band and fails this test [M].
+    in one band, so it would fail this test [I]. HAPI uses the same TIPS-2021 sums as the
+    builder, and the direct-Voigt test calls the builder's partition ratio, so no test
+    checks the partition sums independently [I]. The HAPI and table tests skip in CI,
+    which has no table.
+  - HAPI read four range downloads, the build one download of the whole list: the byte
+    streams differ in order (hashes differ), and the sorted records are identical [M].
   - Band positions, R = 100 smoothing at 1 mbar: at 300 K the strongest band is nu3 at
     1536 cm^-1 and the strongest outside it nu1 + nu3 at 2184 cm^-1, the laboratory
-    positions; at 1000 K they sit at 1516 and 2150 cm^-1, at 2000 K at 1504 and 2120 cm^-1,
-    as hot P branches fill [M].
+    positions; at 1000 K they sit at 1516 and 2150 cm^-1, at 2000 K at 1504 and 2120 cm^-1
+    [M], presumably as hot P branches fill [I].
+  - Engine: one transmission spectrum (1000 K, H2/He, 1e-4 H2O, 80 layers, a test planet)
+    with 1e-5 CS2 added peaks 1135 ppm higher at 6.61 um, 593 ppm mean over 6.3-6.8 um,
+    420 ppm over 4.5-4.7 um [M].
 - Partition sums: the first build used HAPI's older TIPS-2017 tables. Against HAPI
   (TIPS-2021) its band means were 0.9 % low, and 6-8 % high in the two weakest bands of
   the nu1 + nu3 window [M], matching the two tables' gap at 1000 K: -1.0 % for 12C32S2 and

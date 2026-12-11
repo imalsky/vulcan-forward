@@ -179,8 +179,8 @@ def test_table_matches_hapi_line_by_line():
 
 def test_strongest_bands_sit_where_the_laboratory_spectrum_has_them():
     """At 300 K and 1 mbar the strongest R = 100 band of 1-15 um is nu3 near 1535 cm^-1 (6.5 um), and the strongest
-    outside it is nu1 + nu3 near 2185 cm^-1 (4.6 um). Measured: 1536 and 2184 cm^-1. Hotter, both move to lower
-    wavenumbers as the high-J P branches fill (1516 and 2150 cm^-1 at 1000 K).
+    outside it is nu1 + nu3 near 2185 cm^-1 (4.6 um). Measured: 1536 and 2184 cm^-1. At 1000 K both sit lower, at 1516
+    and 2150 cm^-1.
     """
     _need_cs2()
     edges, kbar = _band_mean(constants.WIDE_BAND_NU_MIN, constants.WIDE_BAND_NU_MAX, 300.0, 1.0e-3)
