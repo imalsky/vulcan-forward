@@ -17,6 +17,9 @@ ALLOWED: dict[str, str] = {
     "fetch_exomolop:DOWNLOAD_TIMEOUT_S": "network timeout of the table fetcher",
     "fetch_exomolop:CHUNK_BYTES": "download chunk size",
     "fetch_aerosol:DOWNLOAD_TIMEOUT_S": "network timeout of the optical-constant fetcher",
+    "fetch_hitran:DOWNLOAD_TIMEOUT_S": "network timeout of the HITRAN line fetcher",
+    "fetch_hitran:LINE_LIST_T_K": "HITRAN's reference temperature, a property of the data",
+    "fetch_hitran:_PAR_CHARS": "record length of the HITRAN .par format",
     # the aerosol table builder's bookkeeping: neither is in a result
     "aerosol:RADIUS_BLOCKS": "block count of the table build, cost only",
     "aerosol:TABLE_FORMAT": "file layout version",

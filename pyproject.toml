@@ -138,6 +138,7 @@ extend-ignore-names = [
 "src/vulcan_forward/exojax_rt.py" = ["PLC0415", "E402"]
 "src/vulcan_forward/fetch_exomolop.py" = ["PLC0415", "T20"]  # a command-line tool prints
 "src/vulcan_forward/fetch_aerosol.py" = ["PLC0415", "T20"]  # a command-line tool prints
+"src/vulcan_forward/fetch_hitran.py" = ["PLC0415", "T20"]  # a command-line tool prints
 # I: import sorting would reorder the import-order preambles (vulcan_chem before exojax), which are the contract under test.
 # E402: those preambles run before the imports. A test's name is its documentation. Names follow the symbol under test.
 # PLW0108: a fresh lambda is a fresh trace. PT011: the exception type is the contract there.

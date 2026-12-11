@@ -40,6 +40,9 @@ __all__ = [
     "EXOMOLOP_GRID_TOKEN",
     "GM_MATCH_RTOL",
     "GRID_RTOL",
+    "HITRAN_BANDS_PER_CHUNK",
+    "HITRAN_WING_CM1",
+    "HITRAN_XS_POINTS_PER_BAND",
     "HMINUS_BAND_SUBSTEPS",
     "HMINUS_BF_COEFFS",
     "HMINUS_BF_LAMBDA0_UM",
@@ -176,6 +179,14 @@ CIA_H2HE_FILE = "H2-He_2011.cia"
 # The ExoMolOP band grid this engine reads: R = 1000 over 0.3-50 um, 16 g-ordinates per band, never rebinned.
 EXOMOLOP_GRID_TOKEN = "R1000_0.3-50mu"
 
+# fetch_hitran's offline build (docs/method.md "HITRAN-built tables"; notes "HITRAN-built CS2 table"): the
+# cross section is sampled at HITRAN_XS_POINTS_PER_BAND points per R = 1000 band (R = 4e6, where doubling it moves a
+# band's transmittance by at most 1.3e-3), and each line is cut HITRAN_WING_CM1 cm^-1 from its centre, measured at the
+# lower edge of a chunk of HITRAN_BANDS_PER_CHUNK bands, so up to 6.6 % farther at its upper edge.
+HITRAN_XS_POINTS_PER_BAND = 4000
+HITRAN_WING_CM1 = 25.0
+HITRAN_BANDS_PER_CHUNK = 64
+
 # Element -> adjuster species, scaled by one common factor per element: its dominant carriers in H2-dominated gas, so
 # the linear repair stays small and well-conditioned. Carbon needs CO and CH4 together: below 900 K CH4 holds the carbon
 # and CO only 1e-3 of it, so a CO-only repair of a 1% carbon error drives CO negative. H is the reference element.
@@ -273,8 +284,9 @@ MOLECULES: dict[str, dict[str, Any]] = {
     "NH3": {"vulcan": "NH3", "molmass": 17.031},
     # Second equilibrium sulfur carrier (nu3 band ~4.85 um, inside G395H and PRISM). The SNCHO network names it COS.
     "OCS": {"vulcan": "COS", "molmass": 60.070},
-    # Photochemical sulfur carrier and a CH4-destruction product. ExoMolOP publishes no k-table for either (CS2: no
-    # ExoMol line list; C2H6: no petitRADTRANS file), so they are listed for completeness and refused at load.
+    # Photochemical sulfur carrier and a CH4-destruction product. ExoMolOP publishes no k-table for either. CS2 has no
+    # ExoMol line list, so fetch_hitran builds its table from HITRAN lines; C2H6 has no petitRADTRANS file and is
+    # refused at load.
     "CS2": {"vulcan": "CS2", "molmass": 76.131},
     "C2H6": {"vulcan": "C2H6", "molmass": 30.070},
     # Simple hydrocarbon: photochemical CH4-destruction product.

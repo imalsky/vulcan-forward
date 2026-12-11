@@ -51,8 +51,8 @@ def _fetch_hint(missing: Iterable[str]) -> str:
         "with:\n  python -m vulcan_forward.fetch_exomolop --molecules "
         + ",".join(missing)
         + "\nIf that reports SKIP for a species, ExoMolOP does not publish "
-        "one for it (CS2 and C2H6 are the two this engine's molecule "
-        "table names); drop the species."
+        "one for it. Build CS2's from HITRAN lines with python -m "
+        "vulcan_forward.fetch_hitran --molecules CS2; drop C2H6."
     )
 
 
@@ -65,13 +65,13 @@ def available() -> list[str]:
 
 
 def provenance() -> dict[str, dict[str, Any]]:
-    """Return what each installed table is, as recorded by ``fetch_exomolop``.
+    """Return what each installed table is, as recorded by ``fetch_exomolop`` and ``fetch_hitran``.
 
     Returns
     -------
     dict
         ``{molecule: {dataset, iso, file, natural_abundance, url}}``, plus ``doi`` for datasets whose header DOI is a
-        placeholder.
+        placeholder. A HITRAN-built table adds its line source, broadening, method and ``validity``.
 
     Raises
     ------

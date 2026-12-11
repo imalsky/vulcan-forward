@@ -11,6 +11,7 @@ behind the rules are in `notes.md`.
 | `paths` | The data root: k-tables and CIA tables |
 | `exomolop` | ExoMolOP k-table ingestion, header checks, provenance |
 | `fetch_exomolop` | The offline fetcher |
+| `fetch_hitran` | The offline builder of a k-table from HITRAN lines, for CS2, which ExoMolOP lacks |
 | `ckd` | (T, P) interpolation of log k and the random-overlap mixture |
 | `vulcan_chem` | The import-order preamble, `select_network` and `build_chem_model`, the chemistry driver's setup |
 | `_chem_model` | Theta to the converged column, forward-mode differentiable: `_ChemSetup` (what a build fixes, a proposal's initial state and exit report), `_ChemSolves` (every solve entry point) |
@@ -194,6 +195,31 @@ with none marked, or several, the last one listed wins. Within it the natural-ab
 isotopologue, because VULCAN tracks a total molecular VMR. Only the R1000 0.3-50 um product is accepted, since all
 tables in a mixture must share a band grid.
 
+### HITRAN-built tables
+
+ExoMol has no CS2 line list, so `fetch_hitran` builds `CS2.ktable.h5` from HITRAN (Gordon et al. 2026), offline, in the
+layout and on the band, temperature, pressure and quadrature grids of the installed ExoMolOP tables:
+
+- Lines: every CS2 isotopologue HITRAN holds, from its public line-by-line API. HITRAN scales each intensity by the
+  isotopologue's terrestrial abundance, so their sum is the natural-abundance cross section that a total CS2 VMR needs.
+  The download's line count and SHA-256 go to `provenance.json`.
+- Broadening: HITRAN's air half widths and temperature exponents, with no self broadening. HITRAN has no H2 or He widths
+  for CS2; the table says so in its provenance.
+- Cross section: exojax's MODIT in its open form, on 4000 log-spaced points per R = 1000 band, with each line cut 25
+  cm$^{-1}$ from its centre. The cut is a fixed number of grid points across a chunk of 64 bands, so it grows by up to
+  6.6 % toward the chunk's upper edge. The open form sums every line within the cut and none beyond it, so a band's
+  value barely depends on how the bands are grouped into chunks: band means agree to 9.3e-4 across a seam. Partition
+  functions are HAPI's TIPS-2021 sums, HITRAN's current
+  ones, per isotopologue; the Doppler width uses the principal isotopologue's mass (the others are within 1.3 % in
+  width).
+- k-coefficients: each band's 4000 values are sorted, given the midpoint cumulative coordinate $(j + 1/2)/4000$, and
+  interpolated at the file's 16 g-ordinates.
+
+HITRAN tabulates lines for 296 K with an intensity cut there, so the hot bands that a 1000-2000 K atmosphere populates
+are missing: the table is a lower bound on the CS2 opacity of a hot atmosphere. `tools/hitran_reference.py` writes
+HAPI's line-by-line cross section (Kochanov et al. 2016) from the same lines, which `tests/test_fetch_hitran.py`
+compares with the table.
+
 ## Grid map
 
 `interp_map` interpolates linearly in log pressure with `jnp.interp`, so tangents pass. It is not column- or
@@ -257,9 +283,11 @@ $g n_b + b$ on both sides. The g-weights multiply the flux, because the k-distri
 - Fortney, J. J. 2005, MNRAS, 364, 649, doi:10.1111/j.1365-2966.2005.09587.x
 - Fortney, J. J., Lupu, R. E., Morley, C. V., Freedman, R. S., & Hood, C. 2019, ApJL, 880, L16, arXiv:1904.00025
 - Gandhi, S., & Madhusudhan, N. 2018, MNRAS, 474, 271, arXiv:1710.06433
+- Gordon, I. E., et al. 2026, JQSRT, 109807, doi:10.1016/j.jqsrt.2026.109807 (HITRAN2024)
 - Heng, K., & Kitzmann, D. 2017, MNRAS, 470, 2972, doi:10.1093/mnras/stx1453 (the test of the cloud deck)
 - Jäger, C., et al. 2003, A&A, 408, 193, doi:10.1051/0004-6361:20030916
 - John, T. L. 1988, A&A, 193, 189
+- Kochanov, R. V., et al. 2016, JQSRT, 177, 15, doi:10.1016/j.jqsrt.2016.03.005 (HAPI)
 - Kawahara, H., et al. 2022, ApJS, 258, 31
 - Kitzmann, D., & Heng, K. 2018, MNRAS, 475, 94, doi:10.1093/mnras/stx3141
 - Mollière, P., et al. 2019, A&A, 627, A67

@@ -28,8 +28,9 @@ policy: the project-root `CLAUDE.md`.
 - Install editable: as a root uv workspace member (`uv sync` in `VULCAN_Project/`) or standalone with `pip install
   --no-deps -e .`.
 - Data: set `$VULCAN_FORWARD_DATA` (or call `paths.set_data_root`). Fetch k-tables once, offline: `python -m
-  vulcan_forward.fetch_exomolop --molecules H2O,CO2,...`. Build a condensate table once, offline: `python -m
-  vulcan_forward.fetch_aerosol --species SiO2_alpha,... --ln-sigma <width>`.
+  vulcan_forward.fetch_exomolop --molecules H2O,CO2,...`; build CS2's from HITRAN lines once, offline, after one
+  ExoMolOP table is in place: `python -m vulcan_forward.fetch_hitran --molecules CS2 --workers <n>`. Build a
+  condensate table once, offline: `python -m vulcan_forward.fetch_aerosol --species SiO2_alpha,... --ln-sigma <width>`.
 - Use: pass one profile dict to `build_chem_model`, `build_rt_model` and `build_emis_model` (import order under Rules).
   The profile names the chemistry (`network`, `atom_list`, `vulcan_cfg_name`) and the column (`art_pbtm_bar`,
   `p_ref_bar`, the planet geometry): none has a default.
@@ -125,7 +126,9 @@ policy: the project-root `CLAUDE.md`.
 ### Opacity and radiative transfer
 
 - Opacity is correlated-k over the published ExoMolOP tables, the only path: there is no opacity-mode key, and the
-  removed line-by-line and `mie_*` keys raise (notes "Opacity: correlated-k on ExoMolOP").
+  removed line-by-line and `mie_*` keys raise (notes "Opacity: correlated-k on ExoMolOP"). The one exception is CS2,
+  which ExoMol lacks: `fetch_hitran` builds its table offline from HITRAN lines, in the same format and on the same
+  grids (`docs/method.md` "HITRAN-built tables"). Add another species that way only with the maintainer's decision.
 - The aerosol is a band-mean continuum from a table built offline, in transmission only (`docs/method.md` "Aerosol";
   notes "Aerosol"). `<root>/aerosol/` holds the tables. The case states the species and the size-distribution width
   (`aerosol`, `aerosol_ln_sigma`): never read the width from the table alone, never build a table at run time, and

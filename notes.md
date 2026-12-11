@@ -32,6 +32,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   shape", "Geometry and anchors", "Opacity: correlated-k on ExoMolOP"). 0.29.0
   (`801f7e7`, tag `v0.29.0`): no build-time warm-up solve, `co_mode` default `fixed_O`,
   the emission anchor a constant.
+- Unreleased on `main`: a CS2 k-table built offline from HITRAN lines, the one table not from ExoMolOP
+  ("HITRAN-built CS2 table"). The engine reads it like any other; nothing else moves.
 - Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a
   config file that omits a key),
   `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`.
@@ -174,7 +176,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   8+8 quadrature, nodes and weights from the file; cm^2 per molecule; pressure grid 1e-5
   to 100 bar. Layers above 1e-5 bar reuse the top entry, as pRT does (logged at load). A
   deeper grid bottom would reuse an under-broadened entry, so it is refused. 25 usable
-  tables, ngauss 16.
+  tables, ngauss 16, plus the HITRAN-built CS2 table on the same grids.
 - Header metadata is not trusted: the CH4, N2O, OCS and CO2 header DOIs are placeholders
   (the real ones are in `fetch_exomolop._DATASET_DOI` and go to `provenance.json` as
   `doi`); NO's header says XABC, the table is HITEMP, and its `mol_mass = 46` is inert (NO
@@ -185,8 +187,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   `.part` download before `os.replace`, so `--force` cannot destroy a good table.
 - The species menu is complete: every IR-active SNCHO species was swept against ExoMolOP.
   Cannot be added: O2 (only R15000, another band grid); CH3OH, CH3CN, HC3N, NO2, C6H6,
-  CH3CHO, HO2 (no petitRADTRANS file); CS2, C2H6 (no pRT-format table); ~19 radicals and
-  nitriles (absent). S2 is homonuclear; HSO has no published list.
+  CH3CHO, HO2 (no petitRADTRANS file); C2H6 (no pRT-format table); ~19 radicals and
+  nitriles (absent). S2 is homonuclear; HSO has no published list. CS2 is not in the
+  ExoMol molecule index [M], so its table is built from HITRAN ("HITRAN-built CS2 table",
+  below).
 - Oracles (neither replaces the JAX code): `ckd._interp_logk` vs exojax
   `interpolate_log_k_2d` max |dlogk| 2.8e-14 (asserted 1e-12); exo_k 1.3.1 fixture
   `exok_ref_overlap.npz`: reader bitwise, interpolation 2.1e-14, overlap per ordinate
@@ -257,6 +261,52 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   isothermal column the transit radius is within 0.5 H of R(P_deck), band-independent to
   the last bit, and a deck three decades below the grid reproduces the deck-free spectrum
   bitwise.
+
+## HITRAN-built CS2 table
+
+- Why: the 2025 sulfur network makes CS2, and ExoMol has no CS2 line list (not in its
+  molecule index; the ExoMolOP CS2 page 404s) [M]. `fetch_hitran` builds `CS2.ktable.h5`
+  from HITRAN lines in the ExoMolOP format, on the same p, T, band and g grids
+  (`docs/method.md` "HITRAN-built tables").
+- Lines: HITRAN2024 through the public line-by-line API, no account; all four
+  isotopologues (global ids 131-134), so the table is natural abundance as HITRAN's
+  abundance-weighted intensities sum. 1,011,284 lines, 64.7-7549.2 cm^-1, E'' up to
+  5427 cm^-1, none weaker than 1.0e-28 cm/molecule at 296 K [M], so an intensity cut there [I]. The server's Content-Length counts CRLF endings but it sends LF, so
+  every download ends short by exactly its line count; only that shortfall is accepted [M].
+- Broadening: HITRAN has no H2 or He widths for CS2 (the API returns none) [M], so air
+  widths and exponents are used with no self part. An H2/He atmosphere's true widths
+  differ; the size is not measured [I].
+- Cross section: exojax MODIT, open form, 4000 points per R = 1000 band (R = 4e6), a
+  sharp per-line cut at 25 cm^-1, partition sums from HAPI's TIPS-2021. Single-layer
+  transmittance with band-mean tau ~ 1 in the nu3 window, against 8000 points per band:
+  max |dT| 1.3e-3 at 4000, 4e-3 at 2000, 2.1e-2 at 1000 [M]. Chunk seams, open form:
+  band means agree to 9.3e-4 across a seam [M].
+- k(g): each band's sampled cross section sorted, midpoint cumulative coordinate,
+  interpolated at the table's 16 samples. The 16-point quadrature mean of a spiky band
+  differs from its arithmetic mean: up to 11 % at 100 K and 1e-5 bar, at most 0.57 % in
+  the HAPI windows at 1000 K and 0.1 bar [M]. That is the format's limit, shared by every
+  ExoMolOP table [I].
+- Validation (`tests/test_fetch_hitran.py`):
+  - Direct Voigt sum, 40 synthetic lines over three bands at 1000 K and 0.1 bar: k(g)
+    within 3.2e-3, band means within 2.8e-4 [M]. A 0.5 % strength error in the kernel
+    fails the test [M].
+  - HAPI 1.3.0.0 (an independent per-line Voigt code) from the same lines, nu3 and
+    nu1 + nu3 windows, 32 bands at 1000 K and 0.1 bar, through the same k(g) rule:
+    band means within 8.4e-3, median 5.4e-4 [M]. The TIPS-2017 build (below) was 7.8 % off
+    in one band and fails this test [M].
+  - Band positions, R = 100 smoothing at 1 mbar: at 300 K the strongest band is nu3 at
+    1536 cm^-1 and the strongest outside it nu1 + nu3 at 2184 cm^-1, the laboratory
+    positions; at 1000 K they sit at 1516 and 2150 cm^-1, at 2000 K at 1504 and 2120 cm^-1,
+    as hot P branches fill [M].
+- Partition sums: the first build used HAPI's older TIPS-2017 tables. Against HAPI
+  (TIPS-2021) its band means were 0.9 % low, and 6-8 % high in the two weakest bands of
+  the nu1 + nu3 window [M], matching the two tables' gap at 1000 K: -1.0 % for 12C32S2 and
+  +8.9 % for the fourth isotopologue (+19 % at 2000 K) [M]. Rebuilt with TIPS-2021.
+- Limitation: the list is HITRAN's 296 K one. Hot bands with large E'' are missing, so
+  at 800-2000 K the table is a lower bound on CS2's opacity. Its size is not measured:
+  there is no hot CS2 line list to compare with [I]. `provenance.json` records it as
+  `validity`.
+- Build: 2125 s on 8 CPU workers, 389 MB; the table spans 668-7678 cm^-1, zero outside [M].
 
 ## Aerosol
 
@@ -758,7 +808,11 @@ per-theta re-anchoring stay; the other items stay live as model choices.
 - Sampled line-by-line below R = 700,000: wrong contrast, non-convergent with more points
   ("Opacity: correlated-k on ExoMolOP"); its keys (`nu_pts`, `broadening`,
   `dit_grid_resolution`, `mie_*`) raise. This does not cover the aerosol continuum ("Aerosol").
-- HITRAN line data in any mode; `broadening="h2he"` cannot fix H2O (no H2/He widths).
+- exojax MODIT in closed form for the CS2 table: each chunk's lines carry wings across the
+  whole chunk, so band means jumped up to 2.7x at chunk seams [M]. PreMODIT: its xsmatrix
+  asked for 975 GB [M].
+- HITRAN line data in any mode where ExoMolOP has a table; `broadening="h2he"` cannot fix H2O (no H2/He
+  widths). CS2, which ExoMol lacks, is the one HITRAN-built table ("HITRAN-built CS2 table").
 - Guessing ExoMolOP URLs: 404s; walk the page levels (the site also 403s a default urllib
   user agent).
 - First sorted isotopologue or first `.h5` on a page: wrong products.
