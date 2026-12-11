@@ -5,7 +5,8 @@ Loads the CIA tables. Imports exojax, so it follows ``vulcan_chem`` as ``exojax_
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeVar
+from functools import partial
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import jax
 import jax.numpy as jnp
@@ -284,3 +285,22 @@ def _ckd_dtau_batch(
     full_tot, wo = ckd._fold_wo(dts, zero_of, pack.gg, pack.gw, wo_idx, finish=lambda t: finish(t + cont3))
     by_idx = dict(wo)
     return finish(full_tot + cont3), [by_idx[i] for i in wo_idx]
+
+
+def _jit_with_tables(pack: SimpleNamespace, fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Return ``jax.jit(fn)`` with ``pack.logk``, the k-tables, passed in as an argument.
+
+    Closed over, the tables become constants of the compiled program: the survey's fourteen tables make an executable
+    over protobuf's 2 GB limit, which JAX's persistent cache cannot write, so every run compiled again (notes "Library
+    and data contract"). ``fn`` sees the traced tables in ``pack.logk`` only while it is traced. A function jitted on
+    its own that reads the tables must not also be called inside ``fn``: its trace would keep the tracer.
+    """
+
+    def traced(logk: dict[str, Array], *args: Any) -> Any:
+        held, pack.logk = pack.logk, logk
+        try:
+            return fn(*args)
+        finally:
+            pack.logk = held
+
+    return partial(jax.jit(traced), pack.logk)

@@ -8,7 +8,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.38.0 (on `main`, not released): 0.37.0 without the H- bound-free continuum, a breaking interface change:
+- Version 0.39.0 (on `main`, not released): `build_rt_model(...).jit` jits a consumer's function with the k-tables
+  as an argument ("Library and data contract"); no spectrum moves. 0.38.0 is 0.37.0 without the H- bound-free continuum, a breaking interface change:
   `transmission_depth` and `transmission_depth_r` take no `hminus`, and the `HMINUS_*` constants are gone (the
   maintainer decided; "Superseded designs"). A call without `hminus` gives the 0.37.0 spectrum [I: the RT source
   equals its pre-H- form].
@@ -45,7 +46,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a
   config file that omits a key),
   `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`.
-- Consumers: vulcan-retrieval floors `>=0.38.0` and its `requirements-hpc.txt` pins that version's commit;
+- Consumers: vulcan-retrieval floors `>=0.39.0` and its `requirements-hpc.txt` pins that version's commit;
   jwst-transit-authority (the planner) floors `>=0.33.0` and pins `afa6f98` in `deploy/pins.env`. It sends no
   `omit_core_molecules`, so it runs on either engine.
 - Production: the WASP-39b baseline v2 nautilus run used `d26e9d3` (0.28.0, tag
@@ -68,6 +69,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Library and data contract
 
+- The k-tables are an argument of a consumer's jitted function (`build_rt_model(...).jit`), never closed-over
+  constants: with fourteen tables baked in, the survey evaluator's executable was 2.76 GB, over protobuf's 2 GB limit,
+  so JAX's persistent cache logged a write error and every run compiled again (about 350 s cold and 215 s at the first
+  warm batch on a GH200); passed in, the entry is 44.5 MB and the spectrum is bit for bit the same [M, CPU, 4 rows].
 - No data at import, no writes to the caller's cwd, no paths from `__file__`: each has a
   test in `tests/test_contract.py` (imports only). A `__file__`-relative path
   (`parents[3]` plus a `data/cm24_wasp39b` marker) made the package un-importable

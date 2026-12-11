@@ -33,7 +33,7 @@ from vulcan_forward._rt_geometry import (
     _photosphere_lnp,
     _radius_at,
 )
-from vulcan_forward._rt_opacity import _accumulate_dtau_ckd, _ckd_dtau_batch, _load_cia
+from vulcan_forward._rt_opacity import _accumulate_dtau_ckd, _ckd_dtau_batch, _jit_with_tables, _load_cia
 
 if TYPE_CHECKING:
     from exojax.opacity import OpaCIA
@@ -387,6 +387,7 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     return SimpleNamespace(
         transmission_depth=model.transmission_depth,
         transmission_depth_r=model.transmission_depth_r,
+        jit=lambda fn: _jit_with_tables(ckd_pack, fn),  # jax.jit for a caller: the tables are an argument
         nu_grid=np.asarray(nu_grid),
         # A band value is a mean over its band: a consumer that divides by another spectrum averages that one too.
         nu_edges=np.asarray(ckd_pack.band_edges, dtype=np.float64),

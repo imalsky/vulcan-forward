@@ -24,6 +24,7 @@ else:
 
     _jax.config.update("jax_enable_x64", True)
 
+import jax
 import jax.numpy as jnp
 from exojax.rt.planck import piBarr
 from test_exomolop import _write
@@ -147,6 +148,20 @@ def test_leave_one_out_rows_are_the_zeroed_solves_bit_for_bit(models):
         zeroed = {**vmr, m: jnp.zeros(NLAYER)}
         want = np.asarray(rt.transmission_depth_r(zeroed, HALF, T_ISO, MMW, 0.0, vmr_he=HALF))
         assert np.array_equal(np.asarray(wo[i]), want), m
+
+
+def test_jit_takes_the_tables_as_an_argument_and_matches_bit_for_bit(models):
+    """Baked in as constants, the survey's tables made an executable too large for JAX's persistent cache."""
+    rt, _ = models
+
+    def depth(h2o):
+        return rt.transmission_depth(_vmr(h2o), HALF, T_ISO, MMW, vmr_he=HALF)
+
+    lifted, h2o = rt.jit(depth), jnp.asarray(1.0e-3)
+    assert np.array_equal(np.asarray(lifted(h2o)), np.asarray(jax.jit(depth)(h2o)))
+    tables = {np.shape(v) for v in lifted.args[0].values()}
+    consts = lifted.func.trace(*lifted.args, h2o).jaxpr.consts
+    assert not [np.shape(c) for c in consts if np.shape(c) in tables]
 
 
 def test_lnr0_and_lnm_are_the_model_rebuilt_at_that_radius_and_mass(models):
