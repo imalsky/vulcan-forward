@@ -189,8 +189,9 @@ HITRAN_BANDS_PER_CHUNK = 64
 
 # Element -> adjuster species, scaled by one common factor per element: its dominant carriers in H2-dominated gas, so
 # the linear repair stays small and well-conditioned. Carbon needs CO and CH4 together: below 900 K CH4 holds the carbon
-# and CO only 1e-3 of it, so a CO-only repair of a 1% carbon error drives CO negative. H is the reference element.
-ELEMENTAL_REPAIR = (("He", ("He",)), ("O", ("H2O",)), ("C", ("CO", "CH4")), ("N", ("N2",)), ("S", ("H2S",)))
+# and CO only 1e-3 of it, so a CO-only repair of a 1% carbon error drives CO negative. Sulfur likewise needs H2S and
+# CS2: on cold columns CS2 can hold most of the sulfur and H2S almost none. H is the reference element.
+ELEMENTAL_REPAIR = (("He", ("He",)), ("O", ("H2O",)), ("C", ("CO", "CH4")), ("N", ("N2",)), ("S", ("H2S", "CS2")))
 # Renormalize-and-repair passes: one takes a warm guess's 1e-1 residual to 1e-10, two reach machine precision.
 ELEMENTAL_REPAIR_ITERS = 3
 

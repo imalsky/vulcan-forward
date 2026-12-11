@@ -20,7 +20,7 @@ import pytest
 if importlib.util.find_spec("vulcan3") is None:
     pytest.skip("vulcan3 not installed (light-CI environment)", allow_module_level=True)
 
-from vulcan_forward import vulcan_chem
+from vulcan_forward import constants, vulcan_chem
 
 import jax
 import jax.numpy as jnp
@@ -128,40 +128,29 @@ def test_per_lane_references_match_the_scalar_calls(runs):
     """``lnZ_ref`` and ``c_o_ref`` as (N,) arrays give every lane the composition its own column was converged at.
 
     A warm-starting consumer needs this, since each row starts from its own anchor. Reference: the same warm
-    continuation as a batch of one with the scalar reference. The bound is the convergence scale (a traced reference is
-    not the folded constant of the scalar call), with the certificate lane for lane; the measured difference is 0, since
-    subtracting a reference that rides the carry is the same arithmetic as subtracting the constant.
+    continuation as a batch of one with the scalar reference. The starts must be bitwise equal (a reference that rides
+    the carry is the same arithmetic as the constant) and the certificates must agree lane for lane. The final columns
+    are not compared: from bitwise-equal starts, a batch of one and a batch of two certify states that differ by up to
+    16% in CO2 at this test's loose ``yconv_cri`` (a convergence-scale effect of the batch width, not of the
+    references), so that comparison cannot see a reference bug.
     """
     chem, y_conv, _cd_b, _y_v, _cd_v, _y_pair = runs
+    setup = chem.converged_y.__self__.setup
     th0 = jnp.asarray(THETAS)
     th1 = jnp.asarray(THETAS + np.array([0.05, 0.02, 0.1, 5.0])[None, :])
     yw = jnp.asarray(y_conv)
-    # distinct per-lane references: each column's own (lnZ, c_o)
-    y_a, cd_a = chem.converged_y_batch(th1, warm_y=yw, lnZ_ref=th0[:, 0], c_o_ref=th0[:, 1], return_conv_diag=True)
-    y_a = np.asarray(y_a)
     assert len({float(x) for x in np.asarray(THETAS)[:, 0]}) > 1  # not vacuous
+    # distinct per-lane references: each column's own (lnZ, c_o)
+    start_a = jax.vmap(setup.seeded_prep)(th1, yw, th0[:, 0], th0[:, 1])[0].y
+    _, cd_a = chem.converged_y_batch(th1, warm_y=yw, lnZ_ref=th0[:, 0], c_o_ref=th0[:, 1], return_conv_diag=True)
     for k in range(THETAS.shape[0]):
-        y_s, cd_s = chem.converged_y_batch(
-            th1[k : k + 1],
-            warm_y=yw[k : k + 1],
-            lnZ_ref=float(THETAS[k, 0]),
-            c_o_ref=float(THETAS[k, 1]),
-            return_conv_diag=True,
-        )
-        y_s = np.asarray(y_s)[0]
-        mix = y_s / y_s.sum(axis=1, keepdims=True)
-        obs = mix > MIX_FLOOR
-        rel = np.abs(y_a[k] - y_s) / np.maximum(np.abs(y_s), 1e-300)
-        print(
-            f"[refs lane {k}] array-vs-scalar reference over {int(obs.sum())} "
-            f"cells: max rel {rel[obs].max():.3e} median "
-            f"{np.median(rel[obs]):.3e}; accept_count "
-            f"{int(np.asarray(cd_a.accept_count)[k])} vs "
-            f"{int(np.asarray(cd_s.accept_count)[0])}",
-            flush=True,
+        ref = (float(THETAS[k, 0]), float(THETAS[k, 1]))
+        start_s = setup.seeded_prep(th1[k], yw[k], *ref)[0].y
+        assert np.array_equal(np.asarray(start_a[k]), np.asarray(start_s)), k
+        _, cd_s = chem.converged_y_batch(
+            th1[k : k + 1], warm_y=yw[k : k + 1], lnZ_ref=ref[0], c_o_ref=ref[1], return_conv_diag=True
         )
         assert bool(np.asarray(cd_a.conv_normal)[k]) == bool(np.asarray(cd_s.conv_normal)[0])
-        assert rel[obs].max() < REL_MAX
 
 
 def test_inputs_that_would_be_ignored_are_refused(runs):
@@ -297,6 +286,32 @@ def test_a_start_column_that_is_not_physical_is_refused(runs):
     y, cd = jax.jit(lambda t: chem.converged_y(t, warm_y=bad, return_conv_diag=True))(th)
     assert not bool(cd.conv_normal)
     assert np.all(np.isnan(np.asarray(y)))
+
+
+def test_the_composition_shift_compensates_c_o_over_the_column_and_moves_no_carbon_with_sulfur(runs):
+    """The C/O step keeps the column's oxygen with one factor on the O carriers that hold no C or S, so it stays
+    physical up to the column's margin even where single layers hold too few of them, and moves no sulfur; a sulfur
+    increase adds H2S, so no carbon moves with it.
+    """
+    chem, y_b = runs[0], runs[1]
+    elem = chem.converged_y.__self__.setup.elem
+    lnZ, c_o, s_o = THETAS[1][0], THETAS[1][1], 0.0
+    y = np.array(y_b[1])
+    compo = np.asarray(chem.compo_array)
+    n_o, n_c, n_s = (compo[:, constants.ATOM_COLS[e]] for e in ("O", "C", "S"))
+    c_mask, oo_mask = (n_c > 0) & (n_s == 0), (n_o > 0) & (n_c == 0) & (n_s == 0)
+    y[-1, oo_mask] *= 0.02  # a top layer short of compensating carriers, as photolysis leaves it
+    layer_margin = min(vulcan_chem.bz_margin(y[z : z + 1], n_o, c_mask, oo_mask) for z in range(y.shape[0]))
+    col_margin = chem.co_bz_margin(y)
+    assert layer_margin < col_margin - 0.1  # a per-layer factor would turn the worst layer negative below
+    step = layer_margin + 0.5 * (col_margin - layer_margin)
+    g = np.asarray(elem.guess(lnZ, c_o + step, s_o, jnp.asarray(y), lnZ, c_o, s_o))
+    assert g.min() >= 0.0
+    np.testing.assert_allclose((g @ n_o).sum(), (y @ n_o).sum(), rtol=1e-12)  # the column total, unweighted
+    np.testing.assert_array_equal(g @ n_s, y @ n_s)  # SO and SO2 do not compensate, so no sulfur moves
+    g = np.asarray(elem.guess(lnZ, c_o, s_o + np.log(3.0), jnp.asarray(y), lnZ, c_o, s_o))
+    np.testing.assert_allclose(g @ n_c, y @ n_c, rtol=1e-12)
+    np.testing.assert_allclose(g @ n_s, 3.0 * (y @ n_s), rtol=1e-12)
 
 
 def test_the_start_check_without_a_solve_is_the_solves_own(runs):

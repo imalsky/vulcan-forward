@@ -8,7 +8,11 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.36.0 (on `main`, not released): 0.35.0 plus the aerosol continuum, a condensate's Mie extinction from a
+- Version 0.37.0 (on `main`, not released): 0.36.0 plus the corrected composition shift: one C/O compensation factor
+  for the column, a carbon knob that leaves sulfur carriers alone, a sulfur increase added as H2S, and sulfur repaired
+  on H2S and CS2 ("Cold start, abundance map, carbon repair"). Warm and stage-2 starts change; cold starts change only
+  through the sulfur repair group.
+  0.36.0: 0.35.0 plus the aerosol continuum, a condensate's Mie extinction from a
   table built offline, with the profile keys `aerosol` and `aerosol_ln_sigma` and the `aerosol` argument of the two
   transmission functions ("Aerosol"), and the H- bound-free continuum, the `hminus` argument of the same functions
   ("H- continuum"). Nothing else moves: a profile without the keys, and a call without `hminus`, give the 0.35.0
@@ -626,6 +630,16 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   build.
 - `co_bz_margin(y)` is the fixed-O seed map's positivity margin; the planner gates its AD
   dlnCO on it.
+- The corrected composition shift (0.37.0, the maintainer decided): one C/O compensation factor for the column instead
+  of one per layer, carbon carriers holding sulfur left out of the carbon knob, a sulfur increase added as H2S, and
+  sulfur repaired on (H2S, CS2). Over 2000 retrieval draws per column on four survey planets the stage-2 start failures
+  fall from 5.5% to 2.8% at C/O <= 0.70 and from 3.0% to 0.02% at lnZ <= 3.4; on paired draws certification is 80.6%
+  against 79.0% before, the certified columns agree within 5.5e-3 dex and step counts are unchanged [M,
+  vulcan-retrieval `scratch/co_fix/`]. On the 100 bar survey columns (16 per planet, 2000 prior compositions each) the
+  start failures fall from 16.4% to 5.4% (TOI-1130b), 3.0% to 1.7% (WASP-39b) and 9.3% to 2.2% (WASP-17b) [M]. The
+  per-layer factor failed in top layers that photolysis leaves short of O-only carriers; the sulfur step failed where
+  CS2 carried the sulfur and scaling it moved carbon. SO and SO2 are left out of the compensating carriers, so the C/O
+  step moves no sulfur and the margin is exact under a lower S/O; this flipped no start on those 96 000 draws [M].
 - `s_o`, ln of the S/O multiple, is an optional entry of the positional layout
   (`CHEM_EXTRAS`; `build_chem_model(chem_extras=...)`, `params_from_vector(extras=...)`):
   sulfur's target ratio scales by e^(lnZ + s_o) while O and N keep e^lnZ, the warm guess

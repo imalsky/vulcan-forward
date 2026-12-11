@@ -1,9 +1,9 @@
 """The fixed-O C/O seed map's positivity margin, and the ChemParams layout.
 
-One invariant: the margin is the worst layer's ln(1 + O_only/O_in_C), exactly 0 once some layer holds no O-only
-carrier, NaN (refused by ``not m > x``) once a layer holds no oxygen at all. The engine evaluates it on the build column
-(``co_bz_bound``) and on the converged column a tangent starts from (``co_bz_margin``); both route through this
-function.
+One invariant: the margin is the column's ln(1 + O_only/O_in_C) over unweighted layer sums, exactly 0 once the column
+holds no O-only carrier, NaN (refused by ``not m > x``) once it holds no oxygen at all. The engine evaluates it on the
+build column (``co_bz_bound``) and on the converged column a tangent starts from (``co_bz_margin``); both route through
+this function, over the carbon carriers that hold no sulfur (the ones the carbon knob moves).
 
 The ChemParams tests sit here because this module imports vulcan_chem before anything imports exojax, as the
 import-order guard requires.
@@ -22,15 +22,15 @@ C_MASK = np.array([0.0, 1.0, 1.0, 0.0])
 OO_MASK = np.array([1.0, 0.0, 0.0, 0.0])
 
 
-def test_margin_is_the_worst_layer_and_vanishes_without_o_only_carriers():
-    # layer 0: O_only/O_C = 3/1; layer 1: 1/4 -> the min sets the margin
+def test_margin_is_the_column_s_and_vanishes_without_o_only_carriers():
+    # O_only/O_C over the column = (3 + 1)/(1 + 4), though layer 1 alone has 1/4
     y = np.array([[3.0, 1.0, 5.0, 100.0], [1.0, 4.0, 5.0, 100.0]])
-    assert bz_margin(y, N_O, C_MASK, OO_MASK) == np.log(1.0 + 0.25)
-    # a layer with every O atom in CO: no compensation possible, margin 0
-    y[1, 0] = 0.0
+    assert bz_margin(y, N_O, C_MASK, OO_MASK) == np.log(1.0 + 4.0 / 5.0)
+    # a column with every O atom in CO: no compensation possible, margin 0
+    y[:, 0] = 0.0
     assert bz_margin(y, N_O, C_MASK, OO_MASK) == 0.0
-    # a layer with no oxygen at all is NaN, and the gate form refuses it
-    y[1, 1] = 0.0
+    # a column with no oxygen at all is NaN, and the gate form refuses it
+    y[:, 1] = 0.0
     m = bz_margin(y, N_O, C_MASK, OO_MASK)
     assert np.isnan(m)
     assert not m > 0.1

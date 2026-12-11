@@ -51,9 +51,16 @@ species (He; H2O; CO and CH4; N2; H2S), and repeat. The residual is about $10^{-
 
 ### Fixed-O C/O guess
 
-A warm guess scales every C-bearing species by $e^c$ and the O-only carriers by
-$b_z = 1 + (1 - e^c) O^C_z / O^O_z$, keeping each layer's O total. $b_z > 0$ only while
-$c < \ln(1 + \min_z O^O_z / O^C_z)$, which `co_bz_bound` and `co_bz_margin` report.
+A warm guess scales every carbon carrier that holds no sulfur by $e^c$ and the oxygen carriers that hold no carbon
+and no sulfur (H2O, OH, O, NO, ...) by one factor for the column, $b = 1 + (1 - e^c) O^C / O^O$, with $O^C$ and $O^O$ the oxygen in each group summed over layers without a
+thickness weight, the convention of the repair's totals. This keeps the column's O total; $b > 0$ only while
+$c < \ln(1 + O^O / O^C)$, which `co_bz_bound` and `co_bz_margin` report. One factor per layer would go negative in
+upper layers that photolysis leaves short of these carriers, where the column could compensate. Sulfur carriers move
+with neither group (CS2 and OCS do not move with $c$, SO and SO2 do not compensate), so the C/O step never moves
+sulfur, and a lower S/O leaves both sums and the margin unchanged. A higher S/O adds each
+layer's sulfur increment as H2S, so no carbon or oxygen moves with sulfur; a lower one scales every sulfur carrier
+down. The repair then fixes each element on its group, sulfur on H2S and CS2 (on cold columns CS2 can hold most of
+the sulfur).
 
 ### Kzz
 
@@ -273,7 +280,6 @@ $g n_b + b$ on both sides. The g-weights multiply the flux, because the k-distri
 | `Hp_i`, `Hpi_i` | Scale height at cells and at interfaces |
 | `A0`, `A`, `B`, `Bs`, `E_np`, `Msys` | Column element totals and the matrices of the elemental repair |
 | `R0_*` | Baseline column ratios to H |
-| `OC_z`, `OO_z` | Per-layer O in C-bearing species and in O-only species |
 | `lnR0`, `lnM` | ln of the radius and mass multiples, RT-only |
 | `Rp*` | Planet radius |
 
