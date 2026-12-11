@@ -29,7 +29,8 @@ files, within the tolerances its tests set.
   The comparison covers every opacity term a default run uses: lines, collision-induced absorption
   and Rayleigh scattering.
 - **A realistic default atmosphere.** Molecular lines are correlated-k on the published ExoMolOP
-  tables. H2-H2 and H2-He collision-induced absorption is always on and cannot be switched off.
+  tables. CS2, which has no ExoMol line list, uses a table built from HITRAN lines in the same
+  format and on the same grids. H2-H2 and H2-He collision-induced absorption is always on and cannot be switched off.
   H2 and He Rayleigh scattering is on by default in transmission. A cloud is in the spectrum when
   the caller asks for one, and only then. The consumer names its molecules; the engine has no
   default set and drops none silently.
