@@ -8,10 +8,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.37.0 (on `main`, not released): 0.36.0 plus the equilibrium fallback: a valid warm column whose start
-  is not physical starts from the equilibrium at the proposal's own T-P and ratios, and `starts_cold` says which
-  without a solve ("Cold start, abundance map, carbon repair"). A physical warm start is unchanged.
-  0.36.0: 0.35.0 plus the aerosol continuum, a condensate's Mie extinction from a
+- Version 0.36.0 (on `main`, not released): 0.35.0 plus the aerosol continuum, a condensate's Mie extinction from a
   table built offline, with the profile keys `aerosol` and `aerosol_ln_sigma` and the `aerosol` argument of the two
   transmission functions ("Aerosol"), and the H- bound-free continuum, the `hminus` argument of the same functions
   ("H- continuum"). Nothing else moves: a profile without the keys, and a call without `hminus`, give the 0.35.0
@@ -639,17 +636,6 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   built column's ratios exact to 1e-9 with positive repair factors from the seed and from a
   warm guess at another sulfur reference. How solves behave at |s_o| = ln 10 is
   unmeasured; the retrieval's v5 smoke is the first measurement [I].
-- The equilibrium fallback (0.37.0, the maintainer decided): a valid warm column whose repaired guess is not physical
-  (a repair factor <= 0, a negative or non-finite density) starts from `eq_seed` at the proposal's own T-P and ratios,
-  with the cold upwind phase under the hybrid diffusion scheme, instead of failing at step 0; a negative or non-finite warm column is still the caller's error. On 11 retrieval
-  draws whose stage-2 start failed (high C/O, 1000x metallicity, extreme S/O), every fallback start was physical
-  (repair factor 1) and 2 certified; 9 ran to the 10000-step cap [M, vulcan-retrieval `scratch/co_fix/`]. The
-  inventory erasure that made the retrieval shift a converged column does not apply: it came from scaling a start
-  built at another temperature, while this start is built at the solve's own T. On 16 cold-certified columns the
-  element totals relative to H held their targets within 7e-4, and a +0.05 lnZ step moved CO as the two-stage route
-  does (d ln CO / d lnZ 1.146 against 1.146, 1.458 against 1.459) [M, same]. Where both routes certify they agree to
-  |d ln L| < 0.1 on 7 of 14 draws; on three, deep NH3 differs by about 0.6 dex,
-  an open question in vulcan-retrieval.
 
 ## Warm starts
 

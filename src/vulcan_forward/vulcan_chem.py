@@ -369,10 +369,10 @@ def build_chem_model(
     -------
     types.SimpleNamespace
         The solves ``converged_y``, ``converged_y_batch``, ``converged_y_queue``, ``converged_y_jvp``, ``run_diag``;
-        checks ``conv_normal_at_exit``, ``audit_init``, ``warm_start_ok``, ``starts_cold``, ``prep_pv``,
-        ``co_bz_bound``, ``co_bz_margin``; data ``y0``, ``T_base`` (K), ``p_bar``, ``dz`` (cm), ``sidx``,
-        ``species_masses`` (g/mol), ``compo_array``, ``atom_list``, ``nz``, ``ni``, ``chem_extras``, ``count_max``,
-        ``yconv_min``, ``conden_spec``.
+        checks ``conv_normal_at_exit``, ``audit_init``, ``warm_start_ok``, ``prep_pv``, ``co_bz_bound``,
+        ``co_bz_margin``; data ``y0``, ``T_base`` (K), ``p_bar``, ``dz`` (cm), ``sidx``, ``species_masses`` (g/mol),
+        ``compo_array``, ``atom_list``, ``nz``, ``ni``, ``chem_extras``, ``count_max``, ``yconv_min``,
+        ``conden_spec``.
 
     Notes
     -----
@@ -467,7 +467,6 @@ def build_chem_model(
         conv_normal_at_exit=setup.conv_normal_at_exit,
         audit_init=setup.audit_init,
         warm_start_ok=setup.warm_start_ok,
-        starts_cold=setup.starts_cold,
         conden_spec=conden_spec,
         prep_pv=setup.prep_pv,
         _integ=integ,
