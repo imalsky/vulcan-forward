@@ -152,8 +152,6 @@ def _build_elemental(compo: np.ndarray, sidx: dict[str, int], y0_np: np.ndarray,
     A0 = y0_np @ E_np  # (nz, 1 + nrep), layer sums with no dz weight
     A0 = A0.sum(axis=0)
     missing = [sp for _, sps in constants.ELEMENTAL_REPAIR for sp in sps if sp not in sidx]
-    if not elem_pairs:
-        raise RuntimeError("elemental mode: no repair species found in the network")
     R0_ratios = A0[1:] / A0[0]
     # He fixed; O and N x Z; C x Z e^c_o; S x Z e^s_o.
     _zk = np.asarray([0.0 if e == "He" else 1.0 for e, _ in elem_pairs])
