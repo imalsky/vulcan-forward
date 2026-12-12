@@ -151,6 +151,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   sections, as VULCAN 2 does (the maintainer decided): its hot-Jupiter configs leave `T_cross_sp = []` (`vulcan_cfg.py`,
   `cfg_examples/vulcan_cfg_HD189.py`, `cfg_HD189.txt`, `cfg_HD209.txt`); only the Earth example sets a list.
   (`use_fix_all_bot`, dead in upstream master, is no longer a vulcan3 key.)
+- A non-finite `lnR0`, `lnM`, `cloud` or `deck` gives an all-NaN spectrum with no error when eager, while a NaN in the
+  column raises; `lnR0` of -50 or +inf does the same [M]. The maintainer decided to leave it, because the sampler never
+  draws a non-finite value (priors bound them) and an exception would stop a sampler that today scores a NaN draw as a
+  rejected point. No shipped path passes one. If a path ever does, extend `_rt_opacity._column_ok`'s eager check.
 - A value of the wrong type or range is refused, not coerced: `art_nlayer` must be an integer of at least
   `constants.ART_NLAYER_MIN` (one layer built and returned a NaN spectrum in transmission and emission, two is finite on
   the miniature tables [M]; 2.5 was truncated to 2 and True read as 1), `use_rayleigh` a bool (the string 'False'
@@ -462,6 +466,14 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   0.1 bar emission anchor put the eclipse flux 0.5-1% high on a W39b-like column, 0.9-2%
   on a WASP-107b-like one [M]. The pRT emission gate did not move (its large rp holds g
   constant).
+
+- A source temperature at or below 0 K at a layer boundary is refused (`_boundary_temperature`): an error when eager, a
+  NaN flux under jit. Each end boundary extrapolates linearly, 1.5 T[0] - 0.5 T[1] and the same at the deep end, so
+  adjacent end layers more than 3x apart give a negative source. Before the refusal, `art_nlayer` 2 with T = [200, 1000]
+  K (top boundary -200 K) returned a finite flux of about -3e5 per band [M]. The maintainer decided to refuse it, because
+  a negative flux that is finite scores as a valid draw. No shipped profile, spec or consumer test has such a pair (grep
+  of the emission callers in vulcan-retrieval and vulcan-jwst-tool, their emission tests passing). Pinned by
+  `test_an_end_layer_pair_that_extrapolates_to_a_non_positive_source_is_refused`; the deep end is checked the same way.
 
 ## RT validation and the exojax pin
 

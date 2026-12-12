@@ -386,6 +386,28 @@ def test_a_column_the_model_does_not_cover_is_refused(models, what, value, match
         assert np.all(np.isfinite(np.asarray(jitted(good))))
 
 
+@pytest.mark.parametrize(
+    ("end", "t_end", "t_next"),
+    [(0, 200.0, 1000.0), (0, 300.0, 900.0), (-1, 200.0, 1000.0)],
+    ids=["top", "zero", "deep"],
+)
+def test_an_end_layer_pair_that_extrapolates_to_a_non_positive_source_is_refused(models, end, t_end, t_next):
+    """T = [200, 1000] K at the top extrapolates to -200 K, a negative source and a negative finite flux."""
+    _, em = models
+    step = 1 if end == 0 else -1
+    T = T_ISO.at[end].set(t_end).at[end + step].set(t_next)
+
+    def flux(t):
+        return em.emission_flux(_vmr(), HALF, t, MMW, vmr_he=HALF)
+
+    with pytest.raises(ValueError, match="source temperature at a layer boundary"):
+        flux(T)
+    with pytest.raises(ValueError, match="source temperature at a layer boundary"):
+        jax.jvp(flux, (T,), (jnp.ones_like(T),))
+    assert np.all(np.isnan(np.asarray(jax.jit(flux)(T))))
+    assert np.all(np.isfinite(np.asarray(jax.jit(flux)(T_ISO))))
+
+
 def test_a_column_at_either_edge_of_the_temperature_window_is_modelled(models):
     """The window is closed: a layer at 200 K or at 3000 K, the edges of the opacity data, gives a finite spectrum."""
     rt, em = models

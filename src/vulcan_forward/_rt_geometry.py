@@ -48,10 +48,22 @@ def _boundary_temperature(T_art: Array) -> Array:
 
     ``ibased_linsap`` takes its source at the boundaries. The grid is uniform in log pressure, so a boundary is the
     midpoint of its two centres. The ends extrapolate with the local gradient: the deep end is the interior source term
-    that stands in for everything below the grid, and clamping would cool it.
+    that stands in for everything below the grid, and clamping would cool it. An end that extrapolates to 0 K or below
+    (adjacent centres more than 3x apart) is a negative source: an error when eager, a NaN column under jit.
     """
     mid = 0.5 * (T_art[1:] + T_art[:-1])
-    return jnp.concatenate([(1.5 * T_art[0] - 0.5 * T_art[1])[None], mid, (1.5 * T_art[-1] - 0.5 * T_art[-2])[None]])
+    boundary = jnp.concatenate(
+        [(1.5 * T_art[0] - 0.5 * T_art[1])[None], mid, (1.5 * T_art[-1] - 0.5 * T_art[-2])[None]]
+    )
+    bad = jnp.any(boundary <= 0.0)
+    if not isinstance(bad, jax.core.Tracer) and bool(bad):
+        found = "" if isinstance(boundary, jax.core.Tracer) else f" ({float(jnp.min(boundary)):g} K)"
+        raise ValueError(
+            f"the emission source temperature at a layer boundary{found} is at or below 0: "
+            "an end boundary extrapolates linearly (1.5 T[0] - 0.5 T[1], and the same at the deep end), so adjacent "
+            "layers more than 3x apart at an end give a negative source. Smooth the temperature profile there."
+        )
+    return jnp.where(bad, jnp.nan, boundary)
 
 
 def _lnp_grid_bottom_boundary(lnp_art: Array) -> Array:

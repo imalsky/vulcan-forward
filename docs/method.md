@@ -249,6 +249,10 @@ the grid from below is lost. `_run_emis_ckd_linsap` is upstream's flatten-solve-
 The flatten is g-major and band-minor, matching `jnp.tile`'s tiling of the source: element $(g, b)$ lands at flat index
 $g n_b + b$ on both sides. The g-weights multiply the flux, because the k-distribution reorders wavenumber within a band.
 
+The source lives at the layer boundaries (`_boundary_temperature`): midpoints of the layer centres, and the two ends
+extrapolate linearly. A boundary at or below 0 K (adjacent end layers more than 3x apart) is a negative source and is
+refused: an error when eager, a NaN flux under `jax.jit`.
+
 ## Glossary
 
 | Symbol | Meaning |
