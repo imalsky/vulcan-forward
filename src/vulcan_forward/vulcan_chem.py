@@ -56,8 +56,15 @@ import jax.numpy as jnp
 
 jax.config.update("jax_enable_x64", True)
 
-from vulcan_forward._chem_layout import CHEM_EXTRAS, ChemParams, ConvDiag, _check_extras, params_from_vector
-from vulcan_forward._elemental import _assert_composition_tables, _build_elemental, bz_margin
+from vulcan_forward._chem_layout import (
+    CHEM_EXTRAS,
+    ChemParams,
+    ConvDiag,
+    _check_extras,
+    _check_tp_hook,
+    params_from_vector,
+)
+from vulcan_forward._elemental import _assert_composition_tables, _build_elemental, _check_extras_act, bz_margin
 
 # The settings build_chem_model needs and has no default for: they name the chemistry, and belong to the caller's case.
 _CHEMISTRY_KEYS = {
@@ -222,9 +229,16 @@ def _configured_cfg(profile: Profile) -> Any:
     # read as load_config reads a flag: 0 / 1 become bools and the string "False" is refused, where bool() says true
     cfg.use_photo = vulcan3.validate_overrides({"use_photo": profile["use_photo"]})["use_photo"]
     cfg.yconv_cri = float(profile["yconv_cri"])
+    if not (np.isfinite(cfg.yconv_cri) and cfg.yconv_cri > 0.0):
+        raise ValueError(
+            f"profile['yconv_cri']={profile['yconv_cri']!r} must be a finite number above 0: it is the steady-state "
+            "tolerance on the relative change of the column."
+        )
     # is not None: count_min=0 and yconv_min=0 are legitimate values.
     for key, cast in _OPTIONAL_CFG_KEYS.items():
         if profile.get(key) is not None:
+            if cast is int and not float(profile[key]).is_integer():
+                raise ValueError(f"profile[{key!r}]={profile[key]!r} is not a whole number: int() would truncate it.")
             setattr(cfg, key, cast(profile[key]))
     for _k, _v in overrides.items():
         setattr(cfg, _k, _v)
@@ -377,6 +391,8 @@ def build_chem_model(
     Notes
     -----
     The helpers it calls raise ``ValueError`` on an unknown key, a missing ``use_photo`` or ``yconv_cri``, a
+    ``yconv_cri`` that is not finite and positive, a fractional ``nz``, ``count_min`` or ``count_max``, a
+    ``tp_eval`` and ``n_tp_params`` that disagree, ``chem_extras`` with ``s_o`` on a network with no sulfur, a
     ``use_photo`` that is not a flag, unsupported T-dependent cross sections, a condensing species with no reaction, a
     network whose element has no repair species, or, with photochemistry on, a star radius that is not the profile's
     ``rstar_cm`` (checked when the profile states it). A config file that omits a key is refused by vulcan3.
@@ -385,6 +401,7 @@ def build_chem_model(
     t0 = time.time()
     constants.check_profile_keys(profile)
     chem_extras = _check_extras(chem_extras)
+    _check_tp_hook(tp_eval, n_tp_params)
     cfg = _configured_cfg(profile)
 
     from vulcan3 import atm_jax, composition, network as net_mod
@@ -434,6 +451,7 @@ def build_chem_model(
 
     y0 = np.asarray(state0.y, dtype=np.float64)
     elem = _build_elemental(compo, sidx, y0, ni)
+    _check_extras_act(chem_extras, elem)
 
     setup = _ChemSetup(
         cfg=cfg,

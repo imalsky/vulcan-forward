@@ -97,6 +97,14 @@ class _ChemSetup:
 
     def _as_params(self, p: ChemParams | Array) -> ChemParams:
         if isinstance(p, ChemParams):
+            # The vector form checks its length in params_from_vector; the named form needs the same check on tp.
+            want = self.n_tp_params if self.tp_eval is not None else 1
+            have = (len(p.tp),) if isinstance(p.tp, (tuple, list)) else jnp.shape(p.tp)
+            if have != (want,):
+                raise ValueError(
+                    f"ChemParams.tp has shape {have}, expected ({want},): the model's temperature block "
+                    f"({'the tp_eval hook' if self.tp_eval is not None else 'one uniform offset, K'})."
+                )
             return p
         return params_from_vector(p, self.n_tp_params, has_tp_eval=self.tp_eval is not None, extras=self.chem_extras)
 
@@ -686,12 +694,17 @@ class _ChemSolves:
         Raises
         ------
         ValueError
-            If one of ``theta`` and ``tangent`` is ``ChemParams`` and the other an array.
+            If one of ``theta`` and ``tangent`` is ``ChemParams`` and the other an array, or ``tangent`` is a stack
+            of no directions.
         """
 
         def _seeded(th: ChemParams | Array) -> tuple[Any, Any]:
             return self.setup.seeded_prep(th, warm_y, lnZ_ref, c_o_ref, s_o_ref)
 
+        if not isinstance(tangent, ChemParams) and jnp.ndim(tangent) == 2 and jnp.shape(tangent)[0] == 0:
+            raise ValueError(
+                f"tangent has shape {tuple(jnp.shape(tangent))}: a stack needs at least one direction (D >= 1)."
+            )
         if isinstance(theta, ChemParams) != isinstance(tangent, ChemParams):
             raise ValueError(
                 f"theta and tangent must both be ChemParams or both arrays (jax.jvp takes one tree structure), got "

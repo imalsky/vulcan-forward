@@ -28,6 +28,15 @@ def _check_extras(extras: Iterable[str]) -> tuple[str, ...]:
     return extras
 
 
+def _check_tp_hook(tp_eval: object, n_tp_params: int) -> None:
+    """Refuse a ``tp_eval`` hook with no entries, or entries counted for no hook."""
+    if (tp_eval is None) != (n_tp_params == 0):
+        raise ValueError(
+            f"tp_eval is {'None' if tp_eval is None else 'set'} but n_tp_params={n_tp_params}: a hook takes at least "
+            "one entry, and without a hook the theta block is one uniform offset that n_tp_params must not count."
+        )
+
+
 class ChemParams(NamedTuple):
     """Named chemistry parameters, a JAX pytree; the positional vector (``params_from_vector``) is also accepted.
 

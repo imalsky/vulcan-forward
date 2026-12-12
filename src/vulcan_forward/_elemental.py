@@ -99,6 +99,15 @@ def bz_margin(y: ArrayLike, n_o: ArrayLike, carbon_mask: ArrayLike, o_only_mask:
         return float(np.log(1.0 + oo / oc))
 
 
+def _check_extras_act(chem_extras: tuple[str, ...], elem: SimpleNamespace) -> None:
+    """Refuse an optional theta entry that moves no element of the network, which would be a flat dimension."""
+    if "s_o" in chem_extras and "S" not in {e for e, _ in elem.pairs}:
+        raise ValueError(
+            "chem_extras has 's_o' but the network carries no sulfur, so the entry would change nothing: drop 's_o' "
+            "or use a sulfur network."
+        )
+
+
 def _build_elemental(compo: np.ndarray, sidx: dict[str, int], y0_np: np.ndarray, ni: int) -> SimpleNamespace:
     """Build the theta targets and the projection for one network, from the baseline column ``y0_np``.
 

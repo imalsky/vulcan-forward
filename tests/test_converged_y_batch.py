@@ -164,6 +164,15 @@ def test_inputs_that_would_be_ignored_are_refused(runs):
         vulcan_chem.build_chem_model({**PROFILE, "warm_count_max": 10})
     with pytest.raises(ValueError, match="warm_y"):
         chem.converged_y_batch(jnp.asarray(THETAS), warm_y=jnp.ones((THETAS.shape[0], 1, chem.ni)))
+    # the named form gets the vector form's length check on its temperature block, and a stack needs a direction
+    with pytest.raises(ValueError, match=r"ChemParams.tp has shape \(3,\), expected \(1,\)"):
+        chem.converged_y(vulcan_chem.ChemParams(tp=(10.0, 500.0, 500.0)))
+    with pytest.raises(ValueError, match=r"tangent has shape \(0, 4\)"):
+        chem.converged_y_jvp(jnp.asarray(THETAS[0]), jnp.zeros((0, 4)))
+    # the hook and its entry count agree: a hook takes entries, and no hook leaves none to count
+    for hook, n_tp in ((lambda _tp, p_bar: p_bar, 0), (None, 3)):
+        with pytest.raises(ValueError, match="n_tp_params"):
+            vulcan_chem.build_chem_model(PROFILE, tp_eval=hook, n_tp_params=n_tp)
 
 
 @pytest.mark.usefixtures("runs")  # vulcan3 is imported on this module's network before the refusals are tried
@@ -180,6 +189,10 @@ def test_inputs_that_would_be_ignored_are_refused(runs):
         ({"cfg_overrides": {"runtime": 1.0e20}}, "'runtime' without 'dt_max'"),
         ({"cfg_overrides": {"para_warm": [0.0] * 6}}, "'para_warm' without 'para_anaTP'"),
         ({"use_photo": "False"}, "use_photo='False' must be true or false"),
+        ({"nz": 20.9}, r"profile\['nz'\]=20.9 is not a whole number"),
+        ({"count_max": 2.7}, r"profile\['count_max'\]=2.7 is not a whole number"),
+        ({"yconv_cri": float("nan")}, r"yconv_cri'\]=nan must be a finite number above 0"),
+        ({"yconv_cri": -1.0}, r"yconv_cri'\]=-1.0 must be a finite number above 0"),
         ({"cfg_overrides": {"network": "thermo/NCHO_photo_network.txt"}}, "freezes at its first import"),
         ({"rp_cm": 9.1e9, "gs_cgs": 4220.0}, "the chemistry and the RT describe different planets"),
         ({"use_photo": True, "rstar_cm": 7.0e10}, "the chemistry and the RT describe different stars"),

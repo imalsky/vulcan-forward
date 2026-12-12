@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from vulcan_forward import constants, vulcan_chem  # noqa: F401  # vulcan_chem sets jax x64
-from vulcan_forward._elemental import _build_elemental
+from vulcan_forward._elemental import _build_elemental, _check_extras_act
 
 SPECIES = {
     "H2": {"H": 2},
@@ -79,3 +79,12 @@ def test_a_network_without_carbon_or_oxygen_is_refused(element):
     compo[:, constants.ATOM_COLS[element]] = 0.0
     with pytest.raises(ValueError, match=rf"carries no \['{element}'\]"):
         _build_elemental(compo, SIDX, Y0, len(SPECIES))
+
+
+def test_the_sulfur_entry_is_refused_on_a_network_with_no_sulfur():
+    """An ``s_o`` entry on a network with no sulfur would change nothing, so the model refuses to carry it."""
+    compo = _compo()
+    compo[:, constants.ATOM_COLS["S"]] = 0.0
+    with pytest.raises(ValueError, match="'s_o' but the network carries no sulfur"):
+        _check_extras_act(("s_o",), _build_elemental(compo, SIDX, Y0, len(SPECIES)))
+    _check_extras_act(("s_o",), _elem())  # the sulfur network carries the entry
