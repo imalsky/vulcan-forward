@@ -155,8 +155,8 @@ policy: the project-root `CLAUDE.md`.
   lives at the layer boundaries via `_boundary_temperature` (notes "Emission solver and gravity").
 - Consumers check `tau_bottom` and refuse a see-through column; the fix is a deeper `art_pbtm_bar`, never a wider
   tolerance. `emission_flux_tau` builds dtau once for the flux and `tau_bottom`.
-- Gravity is the inverse-square profile at layer midpoints in transmission and emission (`_gravity_profile_invsq`, the
-  engine's own copy; `tests/test_gravity_profile.py`).
+- Gravity is the inverse-square profile at layer midpoints in transmission (`_gravity_profile_invsq`, the engine's own
+  copy; `tests/test_gravity_profile.py`) and in emission (`_g_layers`, from `_radius_at`).
 - The RT is verified against petitRADTRANS, transmission and emission, both codes reading the same k-table file (the pRT
   version is pinned in `tests/test_e2e_fixtures.py`). Do not re-open "is our RT wrong" without new evidence.
   `tests/data/prt_ref_*.npz` and `tests/test_e2e_rt_reference.py` gate the RT physics; pRT is never a test dependency.

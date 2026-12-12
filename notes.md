@@ -104,7 +104,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - No default stands in for a case (0.31.0): `build_chem_model` requires `network`, `atom_list` and `vulcan_cfg_name` (it
   loaded the WASP-39 b config when none was named); `build_rt_model` requires `art_pbtm_bar` and `p_ref_bar` beside the
   planet geometry (7 bar and 1 mbar were WASP-39 b's). A profile also states `use_photo`, `yconv_cri`, `molecules`,
-  `nu_min`, `nu_max` and `art_nlayer`: each is refused by name when absent. In-range outputs are bitwise unchanged with
+  `nu_min`, `nu_max` and `art_nlayer`: each is refused by name when absent or None. In-range outputs are bitwise unchanged with
   the keys stated: 29 arrays (four chemistry columns with and without photochemistry, transmission with and without
   Rayleigh, cloud and deck, leave-one-out, a T jvp, emission and eclipse flux) on the real tables [M, daw CPU].
 - A setting stated twice or where it cannot act is refused: a top-level key repeated in `cfg_overrides` (the override
@@ -162,8 +162,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   column check an infinite mean molecular weight fails, and an out-of-table aerosol radius under an eager jvp or grad
   gets the `ValueError`, not a tracer error. A `ChemParams` theta gets the vector form's length check on `tp`, and
   `tp_eval` with `n_tp_params` of 0, or `n_tp_params` above 0 with no hook, is refused at the build (a hook given no
-  entries read an empty block, and an unused count was ignored). `nz`, `count_min` and `count_max` must be whole numbers
-  (20.9 built 20 layers), `yconv_cri` finite and above 0, and `chem_extras` with `s_o` on a network with no sulfur is
+  entries read an empty block, and an unused count was ignored). `nz`, `count_min` and `count_max` must be whole numbers, not bools
+  (20.9 built 20 layers; True built 1), `yconv_cri` finite and above 0, and `chem_extras` with `s_o` on a network with no sulfur is
   refused (the entry changed nothing). A `cloud` or `aerosol` vector must have two entries: JAX clamps an index past the
   end, so a length-1 `cloud` read `alphac` as `log10 kappac0` (a tuple of traced scalars is fine: the check reads
   the shape through `jnp.asarray`). `converged_y_jvp` refuses a stacked tangent with no
@@ -592,7 +592,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - Per-lane `lnZ_ref` / `c_o_ref` against the scalar path: bitwise on x86-64 [M, daw]; on arm64 bitwise until vulcan3's
   seed scan was turned to start at the hot bottom (`171e5e6`), since then lane 1 splits as a batch of one does
   (first bullet above), 195 against 125 accepted steps and max rel 1.005e-1 [M, laptop].
-- Test bars, calibrated on daw (Xeon 8462Y+): queue-vs-batch primal 0.05 (`REL_MAX`);
+- Test bars, calibrated on daw (Xeon 8462Y+): queue-vs-batch primal 0.1 (`REL_MAX`);
   batch-vs-solo 0.2 (6e-2 and 8e-2 measured across Python 3.10-3.12 and numpy
   1.26-2.x on x86-64, 1.005e-1 on arm64; it was 0.1 until that arm64 value); queued tangent 1e-2 on every job at `dt_max` 1e7 (<= 1.5e-5 measured; a refill
   that drops a job's tangent reads 1.0, one that takes the next job's 3.9e-1) [M]. GitHub
