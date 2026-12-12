@@ -13,10 +13,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   `transmission_depth` and `transmission_depth_r` take no `hminus`, and the `HMINUS_*` constants are gone (the
   maintainer decided; "Superseded designs"). A call without `hminus` gives the 0.37.0 spectrum [I: the RT source
   equals its pre-H- form].
-  0.37.0: 0.36.0 plus the corrected composition shift: one C/O compensation factor
-  for the column, a carbon knob that leaves sulfur carriers alone, a sulfur increase added as H2S, and sulfur repaired
-  on H2S and CS2 ("Cold start, abundance map, carbon repair"). Warm and stage-2 starts change; cold starts change only
-  through the sulfur repair group.
+  0.37.0: 0.36.0 plus the corrected composition shift ("Cold start, abundance map, carbon repair"). Warm and stage-2
+  starts change; cold starts change only through the sulfur repair group.
   Earlier changes are in the topic sections and in git. The last tag is `v0.34.0` (`f0748ae`, on TestPyPI); 0.35.0
   and later sit on `main` untagged. `warm_start_ok` (0.32.0) is the solve's own start
   test with no solve, so a caller holding several converged columns can pick one the solve starts from
