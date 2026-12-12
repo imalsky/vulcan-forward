@@ -98,11 +98,13 @@ def _assert_stats(r, meta, label):
     m = float(np.mean(r))
     rms = float(np.std(r / m - 1.0) * 100.0)
     mx = float(np.max(np.abs(r / m - 1.0)) * 100.0)
+    off = float(np.max(np.abs(r - 1.0)) * 100.0)
     tol = meta["tol"]
     msg = (
         f"{label}: mean_ratio {m:.6f} rms {rms:.4f}% max {mx:.4f}% "
         f"(tol: mean 1+/-{tol['mean_ratio_abs']:.2e}, "
-        f"rms {tol['rms_pct']:.4f}%, max {tol['max_dev_pct']:.4f}%). "
+        f"rms {tol['rms_pct']:.4f}%, max {tol['max_dev_pct']:.4f}%); max|r-1| {off:.4f}% "
+        f"(tol {tol['max_abs_dev_from_unity_pct']:.4f}%). "
         "A tolerance breach means the RT physics moved relative to the "
         "petitRADTRANS verification; if the change is intended, "
         "regenerate the fixture (meta carries the recipe) and say so in "
@@ -112,6 +114,7 @@ def _assert_stats(r, meta, label):
     assert abs(m - meta["stats"]["mean_ratio"]) <= tol["mean_ratio_abs"], msg
     assert rms <= tol["rms_pct"], msg
     assert mx <= tol["max_dev_pct"], msg
+    assert off <= tol["max_abs_dev_from_unity_pct"], msg
 
 
 def test_the_profile_pressure_bounds_reach_the_grid():
