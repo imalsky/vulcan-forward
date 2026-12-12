@@ -77,6 +77,11 @@ def fetch(species: Iterable[str], ln_sigma: float, force: bool = False) -> None:
     unknown = sorted(set(names) - set(constants.AEROSOL_DENSITY_G_CM3))
     if unknown:
         raise ValueError(f"unknown species {unknown}: one of {sorted(constants.AEROSOL_DENSITY_G_CM3)}")
+    if not 0.0 < ln_sigma <= constants.AEROSOL_LN_SIGMA_MAX:  # before any download; build_table repeats it
+        raise ValueError(
+            f"ln_sigma={ln_sigma!r} must be in (0, {constants.AEROSOL_LN_SIGMA_MAX:g}]: the size window is not "
+            "converged for a wider distribution. Pass a width in that range."
+        )
     dest_dir = paths.ensure_layout() / "aerosol"
     dest_dir.mkdir(exist_ok=True)
     for name in names:

@@ -563,6 +563,17 @@ def test_a_download_on_another_grid_is_refused_and_deleted(download):
     assert not exomolop.table_path("CO2").with_name("CO2.ktable.h5.part").exists()
 
 
+def test_a_damaged_installed_table_is_named_and_the_download_deleted(download):
+    serve, _ = download
+    serve()
+    peer = exomolop.table_path("H2O")
+    peer.write_bytes(b"truncated")
+    with pytest.raises(RuntimeError, match=r"installed table .*H2O\.ktable\.h5 cannot be read"):
+        fetch_exomolop.fetch(["CO2"])
+    assert not exomolop.table_path("CO2").with_name("CO2.ktable.h5.part").exists()
+    assert not exomolop.table_path("CO2").exists()
+
+
 def test_a_later_failure_keeps_the_record_of_a_table_already_replaced(download, monkeypatch):
     serve, _ = download
     serve()

@@ -141,6 +141,47 @@ def test_a_corrupt_provenance_record_is_refused_before_the_build(tmp_path, monke
         fetch_hitran.fetch(["CS2"])
 
 
+def test_the_record_is_read_again_after_the_build_and_a_bare_table_is_flagged(tmp_path, monkeypatch, capsys):
+    """A record another fetch writes during the long build survives; a table with no record says so; a damaged peer is
+    named.
+    """
+    from test_exomolop import _write
+
+    root = tmp_path / "exomolop"
+    root.mkdir()
+    peer = root / "H2O.ktable.h5"
+    _write(peer)
+    prov = root / "provenance.json"
+    prov.write_text(json.dumps({"H2O": {"dataset": "POKAZATEL"}}))
+    monkeypatch.setattr(fetch_hitran.paths, "ensure_layout", lambda: tmp_path)
+    monkeypatch.setattr(fetch_hitran.paths, "exomolop_dir", lambda: root)
+
+    class Lines:
+        nu = np.array([1500.0, 1600.0])
+        elower = np.array([1.0, 2.0])
+
+    def build_while_another_fetch_records_co2(_lines, edges, t, p, samples, **_kw):
+        record = json.loads(prov.read_text())
+        prov.write_text(json.dumps({**record, "CO2": {"dataset": "Dozen"}}))
+        return np.zeros((p.size, t.size, edges.size - 1, samples.size))
+
+    monkeypatch.setattr(fetch_hitran, "_download", lambda _m: ("https://hitran/x", "text"))
+    monkeypatch.setattr(fetch_hitran, "parse_par", lambda *_a: Lines())
+    monkeypatch.setattr(fetch_hitran, "k_coefficients", build_while_another_fetch_records_co2)
+    monkeypatch.setattr(fetch_hitran, "_check_built", lambda *_a: None)
+    fetch_hitran.fetch(["CS2"])
+    assert sorted(json.loads(prov.read_text())) == ["CO2", "CS2", "H2O"]
+
+    prov.write_text(json.dumps({"H2O": {}}))
+    capsys.readouterr()
+    fetch_hitran.fetch(["CS2"])
+    assert "NO provenance record" in capsys.readouterr().out
+
+    peer.write_bytes(b"truncated")
+    with pytest.raises(RuntimeError, match=r"installed table .*H2O\.ktable\.h5 cannot be read"):
+        fetch_hitran._peer_grid(root, root / "CS2.ktable.h5")
+
+
 @pytest.mark.parametrize(("extra", "ok"), [(2, True), (5, False)])
 def test_download_accepts_only_the_one_byte_per_record_shortfall(monkeypatch, extra, ok):
     body = (_record(2001.0, 1e-21, 0.07, 0.0, 0.7) + "\n" + _record(2002.0, 1e-21, 0.07, 0.0, 0.7) + "\n").encode()

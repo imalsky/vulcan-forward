@@ -200,8 +200,15 @@ def _assert_grid_matches(mol: str, part: Path, dest: Path, dest_dir: Path) -> No
     peers = sorted(p for p in dest_dir.glob("*.ktable.h5") if p != dest)
     if not peers:
         return
-    with h5py.File(peers[0], "r") as f:
-        ref = exomolop._validated_layout(f, peers[0])
+    try:
+        with h5py.File(peers[0], "r") as f:
+            ref = exomolop._validated_layout(f, peers[0])
+    except (OSError, ValueError) as e:
+        part.unlink()
+        raise RuntimeError(
+            f"{mol}: the installed table {peers[0]} cannot be read ({e}). The download has been deleted. "
+            "Re-fetch that table with --force, then rerun."
+        ) from e
     bad = exomolop._grid_mismatch(got, ref)
     if bad is not None:
         part.unlink()

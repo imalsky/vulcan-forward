@@ -311,3 +311,13 @@ def test_a_tuple_of_traced_scalars_is_a_valid_cloud_or_aerosol_vector(rt_ins, te
     got = jax.jit(lambda x, y: rt.transmission_depth(**{term: (x, y)}, **ins))(a, b)
     np.testing.assert_allclose(np.asarray(got), flat, rtol=1e-12)
     jax.grad(lambda x: rt.transmission_depth(**{term: (x, b)}, **ins).sum())(a)
+
+
+@pytest.mark.parametrize("ln_sigma", [0.0, -0.1, 0.51, float("nan"), float("inf")])
+def test_fetch_refuses_a_width_outside_the_table_before_any_download(monkeypatch, ln_sigma):
+    def no_download(*_a, **_k):
+        raise AssertionError("the width must be checked before the network is touched")
+
+    monkeypatch.setattr(fetch_aerosol, "_download", no_download)
+    with pytest.raises(ValueError, match="ln_sigma="):
+        fetch_aerosol.fetch([SPECIES], ln_sigma)

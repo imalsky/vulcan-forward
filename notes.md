@@ -164,7 +164,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   entries read an empty block, and an unused count was ignored). `nz`, `count_min` and `count_max` must be whole numbers
   (20.9 built 20 layers), `yconv_cri` finite and above 0, and `chem_extras` with `s_o` on a network with no sulfur is
   refused (the entry changed nothing). A `cloud` or `aerosol` vector must have two entries: JAX clamps an index past the
-  end, so a length-1 `cloud` read `alphac` as `log10 kappac0`. `converged_y_jvp` refuses a stacked tangent with no
+  end, so a length-1 `cloud` read `alphac` as `log10 kappac0` (a tuple of traced scalars is fine: the check reads
+  the shape through `jnp.asarray`). `converged_y_jvp` refuses a stacked tangent with no
   directions.
 
 ## Opacity: correlated-k on ExoMolOP
@@ -193,7 +194,12 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   (unknown naming raises), the grid-token filter, and `_assert_grid_matches()` on the
   `.part` download before `os.replace`, so `--force` cannot destroy a good table. The record is written after each
   replaced table, so a later failure keeps it, and `fetch_hitran` refuses a corrupt `provenance.json` before its
-  35-minute build. A missing-table hint names `fetch_hitran`, not `fetch_exomolop`, for CS2.
+  35-minute build. A missing-table hint names `fetch_hitran`, not `fetch_exomolop`, for CS2. `fetch_hitran` reads the
+  record again just before it writes, so a record another fetch added during the build survives; it prints "have" with
+  a "NO provenance record" note for an installed CS2 table that has none (`--force` rebuilds it; nothing else can
+  backfill it). A damaged installed table is named in the refusal of both fetchers, and `fetch_aerosol` checks
+  `ln_sigma` against `(0, AEROSOL_LN_SIGMA_MAX]` before it downloads. Two fetches at once are not supported:
+  `fetch_exomolop` still holds the record for the whole run and can overwrite an entry another fetch wrote meanwhile.
 - The species menu is complete: every IR-active SNCHO species was swept against ExoMolOP.
   Cannot be added: O2 (only R15000, another band grid); CH3OH, CH3CN, HC3N, NO2, C6H6,
   CH3CHO, HO2 (no petitRADTRANS file); C2H6 (no pRT-format table); ~19 radicals and
@@ -752,6 +758,9 @@ per-theta re-anchoring stay; the other items stay live as model choices.
   `tests/unit/test_engine_api_contract.py` pins the names.
 - The observed-cell comparison (mix floor, max rel) is written out in each converged_y
   test module; one shared copy needs a shared test file.
+- An RT model is for one thread at a time: `_jit_with_tables` swaps `pack.logk` for a tracer while it traces, with no
+  lock, so two threads tracing or calling one model can leave a dead tracer in it [M: a two-thread run on a stand-in
+  pack]. Consumers use process pools. The contract is in the function's docstring.
 
 ## Superseded designs
 

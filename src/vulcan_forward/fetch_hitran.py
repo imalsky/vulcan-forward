@@ -25,7 +25,7 @@ import warnings
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from importlib.metadata import version
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -364,8 +364,24 @@ def _peer_grid(dest_dir: Path, dest: Path) -> tuple[Path, dict[str, np.ndarray]]
             f"no ExoMolOP table in {dest_dir} to take the grid from. Fetch one first:\n"
             "  python -m vulcan_forward.fetch_exomolop --molecules H2O"
         )
-    with h5py.File(peers[0], "r") as f:
-        return peers[0], exomolop._validated_layout(f, peers[0])
+    try:
+        with h5py.File(peers[0], "r") as f:
+            return peers[0], exomolop._validated_layout(f, peers[0])
+    except (OSError, ValueError) as e:
+        raise RuntimeError(
+            f"the installed table {peers[0]} cannot be read ({e}). Re-fetch it with fetch_exomolop --force, then rerun."
+        ) from e
+
+
+def _read_provenance(prov_path: Path) -> dict[str, dict[str, Any]]:
+    """Return the provenance record, empty if the file is absent; refuse a file that is not valid JSON."""
+    try:
+        return json.loads(prov_path.read_text()) if prov_path.exists() else {}
+    except ValueError as e:
+        raise RuntimeError(
+            f"{prov_path} is not valid JSON ({e}); refusing to overwrite the provenance record. Repair or move it, "
+            "then rerun."
+        ) from e
 
 
 def _progress(mol: str, msg: str) -> None:
@@ -396,8 +412,8 @@ def _check_built(tmp: Path, grid: dict[str, np.ndarray], peer: Path) -> None:
 def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> None:
     """Build the tables of ``molecules`` and update provenance.json.
 
-    A failed download, no installed table to take the grid from, or a built table that does not validate raises a
-    RuntimeError.
+    A failed download, no installed table to take the grid from, an unreadable one, a provenance.json that is not valid
+    JSON, or a built table that does not validate raises a RuntimeError.
 
     Parameters
     ----------
@@ -412,8 +428,6 @@ def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> No
     ------
     ValueError
         On a species HITRAN is not set up for here.
-    RuntimeError
-        If provenance.json is not valid JSON.
     """
     import hapi
 
@@ -423,17 +437,12 @@ def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> No
         raise ValueError(f"no HITRAN set-up for {unknown}: one of {sorted(_SPECIES)}")
     dest_dir = paths.ensure_layout() / "exomolop"
     prov_path = dest_dir / "provenance.json"
-    try:  # before the long build: a corrupt record found after it would leave the table installed with no entry
-        prov = json.loads(prov_path.read_text()) if prov_path.exists() else {}
-    except ValueError as e:
-        raise RuntimeError(
-            f"{prov_path} is not valid JSON ({e}); refusing to overwrite the provenance record. Repair or move it, "
-            "then rerun."
-        ) from e
+    prov = _read_provenance(prov_path)  # before the long build: a corrupt record found after it would leave no entry
     for mol in names:
         dest = exomolop.table_path(mol)
         if dest.exists() and not force:
-            print(f"{mol:6s} have  {dest.stat().st_size / 1e6:7.1f} MB")
+            note = "" if mol in prov else "  (NO provenance record: --force rebuilds the table and writes it)"
+            print(f"{mol:6s} have  {dest.stat().st_size / 1e6:7.1f} MB{note}")
             continue
         peer, grid = _peer_grid(dest_dir, dest)
         url, text = _download(mol)
@@ -455,6 +464,7 @@ def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> No
         tmp = dest.with_name(dest.name + ".part")
         _write(tmp, k, grid, mol, constants.MOLECULES[mol]["molmass"])
         _check_built(tmp, grid, peer)
+        prov = _read_provenance(prov_path)  # again: another fetch may have written a record during the build
         tmp.replace(dest)
         prov[mol] = {
             "dataset": EDITION,
