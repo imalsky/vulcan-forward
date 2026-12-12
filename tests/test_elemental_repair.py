@@ -70,3 +70,12 @@ def test_a_network_that_carries_an_element_with_no_repair_species_is_refused():
     sidx = {("NH3" if sp == "N2" else sp): i for sp, i in SIDX.items()}
     with pytest.raises(ValueError, match=r"the network carries \['N'\] but none of their repair species"):
         _build_elemental(_compo(), sidx, Y0, len(SPECIES))
+
+
+@pytest.mark.parametrize("element", ["C", "O"])
+def test_a_network_without_carbon_or_oxygen_is_refused(element):
+    """The c_o parameter is C/O at fixed O: a network with no carbon or no oxygen has no such ratio."""
+    compo = _compo()
+    compo[:, constants.ATOM_COLS[element]] = 0.0
+    with pytest.raises(ValueError, match=rf"carries no \['{element}'\]"):
+        _build_elemental(compo, SIDX, Y0, len(SPECIES))

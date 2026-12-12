@@ -100,6 +100,21 @@ class _ChemSetup:
             return p
         return params_from_vector(p, self.n_tp_params, has_tp_eval=self.tp_eval is not None, extras=self.chem_extras)
 
+    def _check_warm_shape(self, warm_y: Array) -> None:
+        """Refuse a warm column of another shape than the solve's.
+
+        A (1, ni) column would broadcast and seed every layer from one layer. Shapes are static, so this runs under jit
+        and vmap.
+        """
+        nz, ni = self.state0.y.shape
+        if jnp.shape(warm_y) != (nz, ni):
+            raise ValueError(
+                f"warm_y has shape {tuple(jnp.shape(warm_y))}: one converged "
+                f"column of shape ({nz}, {ni}) is expected per solve "
+                f"(batched callers pass ({nz}, {ni}) per lane, i.e. "
+                f"(N, {nz}, {ni}) stacked)."
+            )
+
     def _prep(
         self,
         theta: ChemParams | Array,
@@ -116,15 +131,8 @@ class _ChemSetup:
         """
         spec_atm, state0 = self.spec_atm, self.state0
         nz, ni = state0.y.shape
-        # One column per solve: a (1, ni) column would broadcast and seed every layer from one layer. Shapes are static,
-        # so this runs under jit and vmap.
-        if warm_y is not None and jnp.shape(warm_y) != (nz, ni):
-            raise ValueError(
-                f"warm_y has shape {tuple(jnp.shape(warm_y))}: one converged "
-                f"column of shape ({nz}, {ni}) is expected per solve "
-                f"(batched callers pass ({nz}, {ni}) per lane, i.e. "
-                f"(N, {nz}, {ni}) stacked)."
-            )
+        if warm_y is not None:
+            self._check_warm_shape(warm_y)
         _p = self._as_params(theta)
         lnZ, c_o, lnKzz, s_o = _p.lnZ, _p.c_o, _p.lnKzz, _p.s_o
 
@@ -320,6 +328,7 @@ class _ChemSetup:
         jax.Array []
             True where a solve from ``warm_y`` has a state to start from.
         """
+        self._check_warm_shape(warm_y)
         _p = self._as_params(theta)
         # The temperature and the density as _prep builds them.
         T = self.T_base + _p.tp[0] if self.tp_eval is None else self.tp_eval(_p.tp, self.p_bar)
@@ -658,7 +667,7 @@ class _ChemSolves:
         theta : ChemParams or jax.Array
             The parameters.
         tangent : ChemParams or jax.Array [n_theta] or [D, n_theta]
-            The direction or directions.
+            The direction or directions, in the same form as ``theta``.
         warm_y : jax.Array [nz, ni], optional
             A converged column to continue from; None starts cold from the equilibrium seed.
         lnZ_ref : float, optional
@@ -673,11 +682,21 @@ class _ChemSolves:
         tuple
             ``(y, dy, ConvDiag)``: ``dy`` is [nz, ni] or [D, nz, ni], and ``ConvDiag.tangent_longdy`` the worst
             direction's.
+
+        Raises
+        ------
+        ValueError
+            If one of ``theta`` and ``tangent`` is ``ChemParams`` and the other an array.
         """
 
         def _seeded(th: ChemParams | Array) -> tuple[Any, Any]:
             return self.setup.seeded_prep(th, warm_y, lnZ_ref, c_o_ref, s_o_ref)
 
+        if isinstance(theta, ChemParams) != isinstance(tangent, ChemParams):
+            raise ValueError(
+                f"theta and tangent must both be ChemParams or both arrays (jax.jvp takes one tree structure), got "
+                f"{type(theta).__name__} and {type(tangent).__name__}: convert one, e.g. with ChemParams.to_vector."
+            )
         th, tan = _float64_leaves(theta), _float64_leaves(tangent)
         if not isinstance(tan, ChemParams) and jnp.ndim(tan) == 2:
             # linearize: the primal build runs once.

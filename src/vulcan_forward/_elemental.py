@@ -129,6 +129,8 @@ def _build_elemental(compo: np.ndarray, sidx: dict[str, int], y0_np: np.ndarray,
             f"({dict(constants.ELEMENTAL_REPAIR)}), so their theta targets cannot be met. Use a network that has "
             "them, or extend constants.ELEMENTAL_REPAIR."
         )
+    if absent := sorted({"C", "O"} - {e for e, _ in present}):
+        raise ValueError(f"the network carries no {absent}: c_o is C/O at fixed O; use a network with C and O.")
     elem_pairs = [(e, tuple(sp for sp in sps if sp in sidx)) for e, sps in present]
     _elem_cols = [constants.ATOM_COLS["H"]] + [constants.ATOM_COLS[e] for e, _ in elem_pairs]
     # (ni, 1 + nrep) atoms per molecule, for H and the elements present.

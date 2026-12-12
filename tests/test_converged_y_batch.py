@@ -331,6 +331,19 @@ def test_the_start_check_without_a_solve_is_the_solves_own(runs):
         chem.audit_init(high_co, warm_y=good)
     assert bool(chem.warm_start_ok(th.at[1].set(-0.5), good))
     chem.audit_init(th.at[1].set(-0.5), warm_y=good)
+    # A column of another shape is refused as the solve refuses it: one row would broadcast over every layer.
+    for wrong in (good[0], good[:1], good[:-1], good[:, :-1]):
+        with pytest.raises(ValueError, match="warm_y has shape"):
+            chem.warm_start_ok(th, wrong)
+
+
+def test_a_jvp_with_mixed_parameter_forms_is_refused(runs):
+    """jax.jvp needs the primal and the tangent in one form: a named primal with a positional tangent is refused."""
+    chem = runs[0]
+    named = vulcan_chem.ChemParams(lnZ=0.3, c_o=0.1, lnKzz=0.5, tp=(40.0,))
+    for theta, tangent in ((named, jnp.zeros(4)), (jnp.asarray(THETAS[1]), named)):
+        with pytest.raises(ValueError, match="theta and tangent must both be"):
+            chem.converged_y_jvp(theta, tangent)
 
 
 def test_an_uncertified_column_is_never_returned_as_converged():
