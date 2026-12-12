@@ -8,42 +8,32 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.39.0 (on `main`, not released): `build_rt_model(...).jit` jits a consumer's function with the k-tables
-  as an argument ("Library and data contract"); no spectrum moves. 0.38.0 is 0.37.0 without the H- bound-free continuum, a breaking interface change:
-  `transmission_depth` and `transmission_depth_r` take no `hminus`, and the `HMINUS_*` constants are gone (the
-  maintainer decided; "Superseded designs"). A call without `hminus` gives the 0.37.0 spectrum [I: the RT source
-  equals its pre-H- form].
-  0.37.0: 0.36.0 plus the corrected composition shift ("Cold start, abundance map, carbon repair"). Warm and stage-2
-  starts change; cold starts change only through the sulfur repair group.
-  Earlier changes are in the topic sections and in git. The last tag is `v0.34.0` (`f0748ae`, on TestPyPI); 0.35.0
-  and later sit on `main` untagged. `warm_start_ok` (0.32.0) is the solve's own start
-  test with no solve, so a caller holding several converged columns can pick one the solve starts from
-  (vulcan-retrieval notes "Warm starts").
-- Unreleased on `main`: a CS2 k-table built offline from HITRAN lines, the one table not from ExoMolOP
-  ("HITRAN-built CS2 table"). The engine reads it like any other; nothing else moves.
-- Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a
-  config file that omits a key),
-  `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`.
-- Consumers: vulcan-retrieval floors `>=0.39.0` and its `requirements-hpc.txt` pins that version's commit;
-  jwst-transit-authority (the planner) floors `>=0.33.0` and pins `afa6f98` in `deploy/pins.env`. It sends no
+- Version 0.39.0 on `main`, unreleased: `build_rt_model(...).jit` jits a consumer's function with the k-tables as an
+  argument ("Library and data contract"). The last tag is `v0.34.0` (`f0748ae`, on TestPyPI); later versions sit on
+  `main` untagged. Since 0.34.0 the engine has no `hminus` argument and no `HMINUS_*` constants ("Superseded designs"),
+  the corrected composition shift changes warm and stage-2 starts ("Cold start, abundance map, carbon repair"), and a CS2
+  k-table built offline from HITRAN lines is the one table not from ExoMolOP ("HITRAN-built CS2 table"). Earlier changes
+  are in the topic sections and in git.
+- Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a config file
+  that omits a key), `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`; Python `>=3.10`.
+- Consumers: vulcan-retrieval floors `>=0.39.0` and its `requirements-hpc.txt` pins a commit of this repo;
+  jwst-transit-authority floors `>=0.33.0` and pins a commit in `deploy/pins.env`. The planner sends no
   `omit_core_molecules`, so it runs on either engine.
-- Production: the WASP-39b baseline v2 nautilus run used `d26e9d3` (0.28.0, tag
-  `w39b-baseline-v2`). All three W39b production runs carry the 0.27.2 carbon repair
-  (`a6a1094`).
-- The engine has no default network (0.31.0): a profile names it. The consumers' cases name
-  `thermo/SNCHO_photo_network_2025.txt` (93 species), upstream's WASP-39b network. Every run before 0.30.0, v5
-  included, solved the 2021 `SNCHO_photo_network.txt` (89 species).
-- Normal tier: plain `pytest tests`. CI runs it serially on Python 3.10, 3.11 and 3.12,
-  single-threaded XLA, numpy<2, vulcan3 from `imalsky/VULCAN3@main`, no exojax (the RT
-  tests skip). Readings [M]: daw, single-threaded XLA: 0.38.0 at `-n 10`, 204 passed / 25
-  skipped; line coverage 90.6 % at an earlier tree. CI's `coverage` job (exojax, no data tree, `fail_under` 80), read here: 125 passed / 12
-  skipped, 90.5 %.
-- Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the five `@FULL`
-  queue/gradient tests and the 8-species pRT case. At `-n 6 --dist worksteal`, single-threaded
-  XLA, on daw [M]: `f0748ae` (0.34.0) 220 passed in 33.9 min. On the 0.29.0 tree two tests
-  failed on the queue-vs-batch knife edge at the recorded 6.874e-2 ("Batched routes").
-- Known defect, no shipped number moves: the `ckd.overlap` sort-crossing jumps
-  ("Opacity: correlated-k on ExoMolOP").
+- Production: the WASP-39b baseline v2 nautilus run used `d26e9d3` (0.28.0, tag `w39b-baseline-v2`). All three W39b
+  production runs carry the 0.27.2 carbon repair (`a6a1094`).
+- The engine has no default network: a profile names it. The consumers' cases name
+  `thermo/SNCHO_photo_network_2025.txt` (93 species), upstream's WASP-39b network. Runs before 0.30.0, v5 included,
+  solved the 2021 `SNCHO_photo_network.txt` (89 species).
+- CI (`.github/workflows/tests.yml`): a lint job (pre-commit and the size limits); the normal tier serially on Python
+  3.10, 3.11 and 3.12 with single-threaded XLA, numpy<2, vulcan3 from `imalsky/VULCAN3@main` and no exojax (the RT tests
+  skip); and a coverage job (exojax, no data tree, `fail_under` 80).
+- Normal tier, plain `pytest tests`, on daw with single-threaded XLA at `-n 6`: 245 passed, 25 skipped in 3 min 17 s
+  [M, 0.39.0 plus the boundary-temperature refusal].
+- Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the five `@FULL` queue/gradient tests and the
+  8-species pRT case. Last run, at `-n 6 --dist worksteal`, single-threaded XLA, on daw: `f0748ae` (0.34.0), 220 passed
+  in 33.9 min [M]. It has not run on the current tree. On the 0.29.0 tree two tests failed on the queue-vs-batch knife
+  edge at the recorded 6.874e-2 ("Batched routes").
+- Known defect, no shipped number moves: the `ckd.overlap` sort-crossing jumps ("Opacity: correlated-k on ExoMolOP").
 
 ## Library and data contract
 
@@ -466,7 +456,6 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   0.1 bar emission anchor put the eclipse flux 0.5-1% high on a W39b-like column, 0.9-2%
   on a WASP-107b-like one [M]. The pRT emission gate did not move (its large rp holds g
   constant).
-
 - A source temperature at or below 0 K at a layer boundary is refused (`_boundary_temperature`): an error when eager, a
   NaN flux under jit. Each end boundary extrapolates linearly, 1.5 T[0] - 0.5 T[1] and the same at the deep end, so
   adjacent end layers more than 3x apart give a negative source. Before the refusal, `art_nlayer` 2 with T = [200, 1000]
@@ -743,8 +732,8 @@ per-theta re-anchoring stay; the other items stay live as model choices.
 
 ## Known and deliberately untracked
 
-- 0.30.0 is on `main` with no TestPyPI release and no tag (not tracked, the maintainer decided): the consumers
-  install the commit they pin.
+- Versions after `v0.34.0` have no tag or TestPyPI release (not tracked, the maintainer decided): the consumers install
+  the commit they pin.
 - Where the vertical optical depth never reaches 2/3, `eclipse_flux_tau` takes the grid-bottom radius for that
   ordinate. The engine does not refuse it: a consumer checks `tau_bottom` and refuses a see-through column. On four
   W39b-like columns over 1-15 um with the bottom at 7 bar the least bottom optical depth is 3.4, so no ordinate is

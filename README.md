@@ -36,8 +36,7 @@ python -m pip install \
 The package pins ExoJAX 2.6.0. Do not replace this version without rerunning
 the radiative-transfer and derivative tests.
 
-Import `vulcan_chem` before ExoJAX. This sets the chemistry network and enables
-64-bit JAX calculations before those settings become fixed.
+Import `vulcan_chem` before ExoJAX. This enables jax x64 and raises if ExoJAX was imported first. The chemistry network is selected by `build_chem_model` from the profile, not at import.
 
 ```python
 from vulcan_forward import constants, vulcan_chem, interp_map, exojax_rt
