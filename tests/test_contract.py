@@ -39,6 +39,7 @@ def paths(monkeypatch):
     monkeypatch.delenv(paths.ENV_ROOT, raising=False)
     monkeypatch.delenv(paths.ENV_OPACITY_CACHE, raising=False)
     monkeypatch.setattr(paths, "_root_override", None, raising=False)
+    monkeypatch.setattr(paths, "_env_path_cache", {}, raising=False)
     return paths
 
 
@@ -78,6 +79,27 @@ def test_set_data_root_is_honored(paths, tmp_path):
     assert paths.data_root() == root
     with pytest.raises(ValueError, match="set_data_root"):  # '' is the working directory
         paths.set_data_root("")
+
+
+def test_a_relative_data_root_does_not_follow_a_later_chdir(paths, tmp_path, monkeypatch):
+    """A relative root, from set_data_root or from either environment variable, is fixed where it is first read."""
+    for name in ("a", "b"):
+        (tmp_path / name / "data" / "opacity_cache").mkdir(parents=True)
+        (tmp_path / name / "cache").mkdir()
+    monkeypatch.chdir(tmp_path / "a")
+    paths.set_data_root("data")
+    monkeypatch.chdir(tmp_path / "b")
+    assert paths.exomolop_dir() == tmp_path / "a" / "data" / "exomolop"
+
+    monkeypatch.setattr(paths, "_root_override", None)
+    monkeypatch.chdir(tmp_path / "a")
+    monkeypatch.setenv(paths.ENV_ROOT, "data")
+    monkeypatch.setenv(paths.ENV_OPACITY_CACHE, "cache")
+    assert paths.exomolop_dir() == tmp_path / "a" / "data" / "exomolop"
+    assert paths.opacity_cache_dir() == tmp_path / "a" / "cache"
+    monkeypatch.chdir(tmp_path / "b")
+    assert paths.exomolop_dir() == tmp_path / "a" / "data" / "exomolop"
+    assert paths.opacity_cache_dir() == tmp_path / "a" / "cache"
 
 
 def test_geometry_is_required_not_wasp39b(monkeypatch):

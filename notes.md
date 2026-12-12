@@ -61,7 +61,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   test). The planner's `datacheck.exomolop_table_path` re-derives the path; a data-gated
   planner test pins that the two agree.
 - `$VULCAN_FORWARD_DATA` / `paths.set_data_root`, resolved on use: no measurement. A
-  library cannot know a data path, and a guessed one fails late or reads other data [I].
+  library cannot know a data path, and a guessed one fails late or reads other data [I]. A relative root (or cache
+  override) is made absolute at its first read, so a later `chdir` cannot point the engine at another tree [M].
 - Planet geometry is required: `build_rt_model` needs `rp_cm`, `gs_cgs`, `rstar_cm`;
   `build_emis_model` needs `rp_cm`, `gs_cgs` (`_require_positive`). The retired WASP-39 b
   fallback let a forgotten key silently model another planet.

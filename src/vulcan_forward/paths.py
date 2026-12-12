@@ -30,6 +30,8 @@ ENV_OPACITY_CACHE = "VULCAN_FORWARD_OPACITY_CACHE"
 
 # Set by set_data_root, for a consumer that owns its own configuration.
 _root_override: Path | None = None
+# The absolute form of each environment path, fixed at its first use so a later chdir cannot move a relative one.
+_env_path_cache: dict[str, Path] = {}
 
 
 def set_data_root(root: str | os.PathLike[str]) -> None:
@@ -40,7 +42,8 @@ def set_data_root(root: str | os.PathLike[str]) -> None:
     Parameters
     ----------
     root : str or os.PathLike
-        The directory holding ``opacity_cache/`` and ``exomolop/``.
+        The directory holding ``opacity_cache/`` and ``exomolop/``. A relative path is made absolute against the
+        working directory now, so a later ``chdir`` does not move the root.
 
     Raises
     ------
@@ -50,7 +53,14 @@ def set_data_root(root: str | os.PathLike[str]) -> None:
     if not str(root).strip():
         raise ValueError(f"set_data_root({root!r}): an empty path is the working directory. Pass the data root's path.")
     global _root_override  # noqa: PLW0603  # the one process-wide data root
-    _root_override = Path(root).expanduser()
+    _root_override = Path(root).expanduser().absolute()
+
+
+def _env_path(value: str) -> Path:
+    """Return an environment path made absolute once, so a later ``chdir`` cannot point it at another tree."""
+    if value not in _env_path_cache:
+        _env_path_cache[value] = Path(value).expanduser().absolute()
+    return _env_path_cache[value]
 
 
 def _configured_root() -> Path:
@@ -66,13 +76,13 @@ def _configured_root() -> Path:
             "model. (The k-tables and CIA tables are ~10 GB, so they are "
             "never bundled with the package.)"
         )
-    return Path(env).expanduser()
+    return _env_path(env)
 
 
 def _cache_override() -> Path | None:
     """Return ``$VULCAN_FORWARD_OPACITY_CACHE``, or None when unset."""
     env = os.environ.get(ENV_OPACITY_CACHE, "").strip()
-    return Path(env).expanduser() if env else None
+    return _env_path(env) if env else None
 
 
 def data_root() -> Path:
