@@ -200,9 +200,9 @@ def _ckd_continuum(
         )
     for name, vec in (("cloud", cloud), ("aerosol", aerosol)):
         # Shapes are static under jit. JAX clamps an index past the end, so a short vector would read a wrong entry.
-        if vec is not None and jnp.shape(vec) != (2,):
+        if vec is not None and (shape := jnp.asarray(vec).shape) != (2,):  # asarray: a tuple of tracers has no shape
             raise ValueError(
-                f"{name} has shape {tuple(jnp.shape(vec))}, expected (2,): "
+                f"{name} has shape {shape}, expected (2,): "
                 + ("[log10 kappac0, alphac]" if name == "cloud" else "[log10 mass mixing ratio, log10 radius (um)]")
             )
     if cloud is not None:
@@ -302,7 +302,8 @@ def _jit_with_tables(pack: SimpleNamespace, fn: Callable[..., Any]) -> Callable[
     Closed over, the tables become constants of the compiled program: the survey's fourteen tables make an executable
     over protobuf's 2 GB limit, which JAX's persistent cache cannot write, so every run compiled again (notes "Library
     and data contract"). ``fn`` sees the traced tables in ``pack.logk`` only while it is traced. A function jitted on
-    its own that reads the tables must not also be called inside ``fn``: its trace would keep the tracer.
+    its own that reads the tables must not also be called inside ``fn``: its trace would keep the tracer. The swap is
+    not thread-safe: one RT model serves one thread at a time (a process pool is fine).
     """
 
     def traced(logk: dict[str, Array], *args: Any, **kwargs: Any) -> Any:

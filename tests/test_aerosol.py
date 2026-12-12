@@ -300,3 +300,14 @@ def test_a_cloud_or_aerosol_vector_of_the_wrong_length_is_refused(rt_ins, term, 
     rt, _bare, ins = rt_ins
     with pytest.raises(ValueError, match=rf"{term} has shape \({len(vector)},\), expected \(2,\)"):
         rt.transmission_depth(**{term: jnp.asarray(vector)}, **ins)
+
+
+@pytest.mark.parametrize("term", ["cloud", "aerosol"])
+def test_a_tuple_of_traced_scalars_is_a_valid_cloud_or_aerosol_vector(rt_ins, term):
+    """The length check reads a tuple of tracers' shape without converting it, so jit and grad work."""
+    rt, _bare, ins = rt_ins
+    a, b = (-6.0, -1.0) if term == "aerosol" else (-4.0, 0.0)
+    flat = np.asarray(rt.transmission_depth(**{term: jnp.array([a, b])}, **ins))
+    got = jax.jit(lambda x, y: rt.transmission_depth(**{term: (x, y)}, **ins))(a, b)
+    np.testing.assert_allclose(np.asarray(got), flat, rtol=1e-12)
+    jax.grad(lambda x: rt.transmission_depth(**{term: (x, b)}, **ins).sum())(a)
