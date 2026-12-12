@@ -66,6 +66,12 @@ def _fetch_hint(missing: Iterable[str]) -> str:
     return hint
 
 
+def _rebuild_command(molecule: str) -> str:
+    """Return the command that rebuilds one table; CS2 is not on ExoMolOP, so it comes from HITRAN lines."""
+    module = "fetch_hitran" if molecule == "CS2" else "fetch_exomolop"
+    return f"python -m vulcan_forward.{module} --force --molecules {molecule}"
+
+
 def available() -> list[str]:
     """Return the molecules with a table present, sorted."""
     d = paths.exomolop_dir()
@@ -90,11 +96,17 @@ def provenance() -> dict[str, dict[str, Any]]:
     """
     path = paths.exomolop_dir() / "provenance.json"
     if not path.exists():
-        raise FileNotFoundError(
+        installed = available()
+        exomol = [m for m in installed if m != "CS2"]
+        hint = (
             f"no ExoMolOP provenance record at {path}. fetch_exomolop writes "
             "it and backfills tables already on disk without re-downloading:\n"
-            "  python -m vulcan_forward.fetch_exomolop --molecules " + ",".join(available() or ["H2O"])
+            "  python -m vulcan_forward.fetch_exomolop --molecules " + ",".join(exomol or ["H2O"])
         )
+        if "CS2" in installed:
+            # fetch_exomolop cannot resolve CS2 (no ExoMolOP page): its record comes only from a rebuild.
+            hint += f"\nCS2 has no ExoMolOP page; rebuild its table to write its record:\n  {_rebuild_command('CS2')}"
+        raise FileNotFoundError(hint)
     record: dict[str, dict[str, Any]] = json.loads(path.read_text())
     return record
 
@@ -197,9 +209,7 @@ def _header(f: h5py.File, path: Path) -> dict[str, Any]:
     if bad:
         raise ValueError(
             f"{path}: " + "; ".join(bad) + ". Not a petitRADTRANS-format "
-            "ExoMolOP k-table this engine can read; re-fetch it with "
-            "python -m vulcan_forward.fetch_exomolop --force --molecules "
-            f"{Path(path).name.split('.')[0]}"
+            "k-table this engine can read; rebuild it with " + _rebuild_command(Path(path).name.split(".")[0])
         )
     return rec
 

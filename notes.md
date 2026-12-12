@@ -195,7 +195,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   (unknown naming raises), the grid-token filter, and `_assert_grid_matches()` on the
   `.part` download before `os.replace`, so `--force` cannot destroy a good table. The record is written after each
   replaced table, so a later failure keeps it, and `fetch_hitran` refuses a corrupt `provenance.json` before its
-  35-minute build. A missing-table hint names `fetch_hitran`, not `fetch_exomolop`, for CS2. `fetch_hitran` reads the
+  35-minute build. The missing-table, missing-record and bad-header hints name `fetch_hitran`, not `fetch_exomolop`, for CS2,
+  and the backfill list leaves CS2 out. `fetch_hitran` reads the
   record again just before it writes, so a record another fetch added during the build survives; it prints "have" with
   a "NO provenance record" note for an installed CS2 table that has none (`--force` rebuilds it; nothing else can
   backfill it). A damaged installed table is named in the refusal of both fetchers, and `fetch_aerosol` checks

@@ -192,6 +192,16 @@ def test_tables_that_disagree_or_carry_a_wrong_header_are_refused(kw, match):
     assert "CO2" in str(e.value)
 
 
+@pytest.mark.usefixtures("data_root")
+def test_a_bad_cs2_header_is_sent_to_the_hitran_build_not_exomolop():
+    """ExoMolOP has no CS2 page, so the rebuild command for a bad CS2 table is fetch_hitran."""
+    _write(exomolop.table_path("CS2"), punits="Pa")
+    with pytest.raises(ValueError, match="p units") as e:
+        exomolop.table_info("CS2")
+    assert "fetch_hitran --force --molecules CS2" in str(e.value)
+    assert "fetch_exomolop" not in str(e.value)
+
+
 def test_table_info_and_provenance_report_what_is_on_disk(data_root):
     """The metadata API reports the file verbatim and JSON-serializable, and raises with the fetch command when empty.
 
@@ -203,6 +213,13 @@ def test_table_info_and_provenance_report_what_is_on_disk(data_root):
         exomolop.table_info("H2O")
     with pytest.raises(FileNotFoundError, match="fetch_exomolop"):
         exomolop.provenance()
+    _write(
+        exomolop.table_path("CS2")
+    )  # an installed CS2 must not enter the backfill list: fetch_exomolop cannot resolve it
+    with pytest.raises(FileNotFoundError, match="fetch_hitran --force --molecules CS2") as e:
+        exomolop.provenance()
+    assert "fetch_exomolop --molecules H2O\n" in str(e.value)
+    exomolop.table_path("CS2").unlink()
     _, edges, t, p, _, _ = _write(exomolop.table_path("H2O"))
     info = exomolop.table_info("H2O")
     assert info["doi"] == "x.xxxx/yyyyy"
