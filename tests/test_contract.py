@@ -76,6 +76,8 @@ def test_set_data_root_is_honored(paths, tmp_path):
     (root / "opacity_cache").mkdir(parents=True)
     paths.set_data_root(root)
     assert paths.data_root() == root
+    with pytest.raises(ValueError, match="set_data_root"):  # '' is the working directory
+        paths.set_data_root("")
 
 
 def test_geometry_is_required_not_wasp39b(monkeypatch):

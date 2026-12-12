@@ -41,7 +41,14 @@ def set_data_root(root: str | os.PathLike[str]) -> None:
     ----------
     root : str or os.PathLike
         The directory holding ``opacity_cache/`` and ``exomolop/``.
+
+    Raises
+    ------
+    ValueError
+        On an empty path, which would name the working directory.
     """
+    if not str(root).strip():
+        raise ValueError(f"set_data_root({root!r}): an empty path is the working directory. Pass the data root's path.")
     global _root_override  # noqa: PLW0603  # the one process-wide data root
     _root_override = Path(root).expanduser()
 
