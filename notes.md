@@ -17,30 +17,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   for the column, a carbon knob that leaves sulfur carriers alone, a sulfur increase added as H2S, and sulfur repaired
   on H2S and CS2 ("Cold start, abundance map, carbon repair"). Warm and stage-2 starts change; cold starts change only
   through the sulfur repair group.
-  0.36.0: 0.35.0 plus the aerosol continuum, a condensate's Mie extinction from a
-  table built offline, with the profile keys `aerosol` and `aerosol_ln_sigma` and the `aerosol` argument of the two
-  transmission functions ("Aerosol"), and the H- bound-free continuum, the `hminus` argument of the same functions
-  (removed in 0.38.0). Nothing else moves: a profile without the keys, and a call without `hminus`, give the 0.35.0
-  spectrum.
-  0.35.0: 0.34.0 without the `omit_core_molecules` profile key and the `omitted`
-  argument of `constants.check_core_molecules`, a breaking interface change ("Opacity: correlated-k on ExoMolOP"),
-  with the profile keys refused by name when absent ("Import order, profile keys and refusals") and floor
-  `vulcan3>=0.21.0`.
-  0.34.0 (`f0748ae`, tag `v0.34.0`, on TestPyPI): 0.33.0 plus the cold seed passing the run config to
-  vulcan3's equilibrium seed and element vector, floor `vulcan3>=0.20.0`. 0.33.0: 0.32.0 without `kzz_mode`, `kzz_p_ref_bar`, `ChemParams.kzz_slope` and the `co_mode` proxy, floor
-  `vulcan3>=0.19.0`. 0.32.0: 0.31.1 plus `warm_start_ok`, the solve's own start test with no solve, so a
-  caller holding several converged columns can pick one the solve starts from (vulcan-retrieval notes "Warm starts").
-  0.31.1: 0.31.0 plus the refusal, with photochemistry on, of a star the case does not
-  state or whose radius is not the RT's ("Import order, profile keys and refusals"). 0.31.0: 0.30.0 plus a breaking
-  interface change. The profile names the chemistry
-  (`network`, `atom_list`, `vulcan_cfg_name`) and the RT column (`art_pbtm_bar`, `p_ref_bar`): the engine fills none
-  in, and `opacity_mode` is gone ("Import order, profile keys and refusals"). 0.30.0 on `main`, the only branch, is
-  0.29.0 plus the WASP-39b v5 engine options,
-  a sulfur knob (`s_o`) as an optional entry of the chemistry layout (the Kzz power law beside it is removed),
-  `lnM` and a grey deck in the RT ("Cold start, abundance map, carbon repair", "Kzz
-  shape", "Geometry and anchors", "Opacity: correlated-k on ExoMolOP"). 0.29.0
-  (`801f7e7`, tag `v0.29.0`): no build-time warm-up solve, `co_mode` default `fixed_O`,
-  the emission anchor a constant.
+  Earlier changes are in the topic sections and in git. The last tag is `v0.34.0` (`f0748ae`, on TestPyPI); 0.35.0
+  and later sit on `main` untagged. `warm_start_ok` (0.32.0) is the solve's own start
+  test with no solve, so a caller holding several converged columns can pick one the solve starts from
+  (vulcan-retrieval notes "Warm starts").
 - Unreleased on `main`: a CS2 k-table built offline from HITRAN lines, the one table not from ExoMolOP
   ("HITRAN-built CS2 table"). The engine reads it like any other; nothing else moves.
 - Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a
@@ -585,7 +565,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   5.74e-5 / 2.56e-5 [M].
 - Per-lane `lnZ_ref` / `c_o_ref` against the scalar path: bitwise on x86-64 [M, daw]; on arm64 bitwise until vulcan3's
   seed scan was turned to start at the hot bottom (`171e5e6`), since then lane 1 splits as a batch of one does
-  ("Batched routes"), 195 against 125 accepted steps and max rel 1.005e-1 [M, laptop].
+  (first bullet above), 195 against 125 accepted steps and max rel 1.005e-1 [M, laptop].
 - Test bars, calibrated on daw (Xeon 8462Y+): queue-vs-batch primal 0.05 (`REL_MAX`);
   batch-vs-solo 0.2 (6e-2 and 8e-2 measured across Python 3.10-3.12 and numpy
   1.26-2.x on x86-64, 1.005e-1 on arm64; it was 0.1 until that arm64 value); queued tangent 1e-2 on every job at `dt_max` 1e7 (<= 1.5e-5 measured; a refill
