@@ -159,7 +159,13 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   `converged_y_jvp` refuses a `ChemParams` theta with an array tangent or the reverse (jax.jvp needs one tree
   structure). A network with no carbon or no oxygen is refused at the build: `c_o` is C/O at fixed oxygen. In the RT
   column check an infinite mean molecular weight fails, and an out-of-table aerosol radius under an eager jvp or grad
-  gets the `ValueError`, not a tracer error.
+  gets the `ValueError`, not a tracer error. A `ChemParams` theta gets the vector form's length check on `tp`, and
+  `tp_eval` with `n_tp_params` of 0, or `n_tp_params` above 0 with no hook, is refused at the build (a hook given no
+  entries read an empty block, and an unused count was ignored). `nz`, `count_min` and `count_max` must be whole numbers
+  (20.9 built 20 layers), `yconv_cri` finite and above 0, and `chem_extras` with `s_o` on a network with no sulfur is
+  refused (the entry changed nothing). A `cloud` or `aerosol` vector must have two entries: JAX clamps an index past the
+  end, so a length-1 `cloud` read `alphac` as `log10 kappac0`. `converged_y_jvp` refuses a stacked tangent with no
+  directions.
 
 ## Opacity: correlated-k on ExoMolOP
 
@@ -185,7 +191,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - Fetcher: the first sorted isotopologue gave a rare N2O isotopologue (~1e2 low) and the
   first `.h5` gave a wrong O2 product (another band grid, 11.8 GB). Hence `_is_principal()`
   (unknown naming raises), the grid-token filter, and `_assert_grid_matches()` on the
-  `.part` download before `os.replace`, so `--force` cannot destroy a good table.
+  `.part` download before `os.replace`, so `--force` cannot destroy a good table. The record is written after each
+  replaced table, so a later failure keeps it, and `fetch_hitran` refuses a corrupt `provenance.json` before its
+  35-minute build. A missing-table hint names `fetch_hitran`, not `fetch_exomolop`, for CS2.
 - The species menu is complete: every IR-active SNCHO species was swept against ExoMolOP.
   Cannot be added: O2 (only R15000, another band grid); CH3OH, CH3CN, HC3N, NO2, C6H6,
   CH3CHO, HO2 (no petitRADTRANS file); C2H6 (no pRT-format table); ~19 radicals and
@@ -363,7 +371,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   numpy only. The quartz file is the 928 K measurement of Zeidler et al. (2013), the temperature nearest the
   atmospheres fitted; the amorphous sol-gel silicates are Jäger et al. (2003). Another polymorph is another species
   name and another table. Densities are exojax 2.6.0's (`condensate_substance_density`, citing Lodders & Fegley 1998)
-  [I: the cited table was not opened]; kappa scales as 1 / density, so a density only rescales the fitted amount.
+  [I: the cited table was not opened]; kappa scales as 1 / density, so a density only rescales the fitted amount. `load_table` refuses a table whose stored density is not the constant's (fetch leaves an installed table
+  of the right width alone, so a changed constant never reached it), and every table refusal prints the rebuild command with
+  `--force`, the only form that rewrites an installed table.
 - The width `aerosol_ln_sigma` is the case's and has no default: the build refuses a table of another width. 0.5 is
   the width of the installed tables; no measurement here prefers a value.
 - Build time [M]: 89 to 105 s a species on a laptop CPU, 3.8 MB each. Two builds of one table need not be bitwise
@@ -730,7 +740,6 @@ per-theta re-anchoring stay; the other items stay live as model choices.
 - `transmission_depth`, `emission_flux` and `tau_bottom` have no production caller (grep
   of vulcan-retrieval/src and vulcan-jwst-tool/src).
 - Importing `vulcan_chem` sets `OMP_NUM_THREADS=1` (`setdefault`, undocumented).
-- `ChemParams.tp = ()` defaults to an IndexError [I].
 - No engine test sets `run_diag` or `rt_integration` (consumers use both).
   `test_contract.py`'s docstring says the planner's datacheck reads the path helpers; it
   re-derives the path.

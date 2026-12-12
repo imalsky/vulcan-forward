@@ -47,7 +47,7 @@ The theta targets are column ratios to elemental H: He fixed, O and N times $Z$,
 $Z e^{s_o}$. A cold solve starts from the network's Gibbs equilibrium at the proposal's T-P and ratios; a warm solve from
 a converged column with only the composition increments applied through masks. Either way the guess goes through the
 repair: renormalize to $\sum_i n_i = M$ per layer, solve the linear system for one common factor per element's adjuster
-species (He; H2O; CO and CH4; N2; H2S), and repeat. The residual is about $10^{-15}$ relative; `audit_init` measures it.
+species (He; H2O; CO and CH4; N2; H2S and CS2), and repeat. The residual is about $10^{-15}$ relative; `audit_init` measures it.
 
 ### Fixed-O C/O guess
 

@@ -1,7 +1,8 @@
 """vulcan-forward: the VULCAN 3 chemistry to ExoJAX spectrum forward engine, differentiable end to end.
 
-Import ``vulcan_chem`` before anything from exojax: it sets the import-frozen ``VULCAN3_*`` variables and jax x64, and
-raises if exojax or a conflicting vulcan3 got there first::
+Import ``vulcan_chem`` before anything from exojax: it sets jax x64 and raises if exojax got there first. Importing
+selects no network: ``build_chem_model`` sets the import-frozen ``VULCAN3_*`` variables from the profile and refuses a
+conflicting vulcan3::
 
     from vulcan_forward import constants, vulcan_chem, interp_map, exojax_rt
 
