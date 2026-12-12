@@ -298,9 +298,9 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     Raises
     ------
     ValueError
-        On an unknown key, a missing or non-positive required setting, a bad grid or anchor, an uncovered band, or a
-        band that lacks a required core absorber. A missing k-table or CIA table raises ``FileNotFoundError``, and a
-        molecule with no entry in the molecule table ``KeyError``.
+        On an unknown key, a missing or non-positive required setting, a bad grid, layer count, flag or anchor, an
+        uncovered band, or a band that lacks a required core absorber. A missing k-table or CIA table raises
+        ``FileNotFoundError``, and a molecule with no entry in the molecule table ``KeyError``.
     """
     t0 = time.time()
     constants.check_profile_keys(profile)
@@ -325,8 +325,8 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
         ckd_pack.aerosol = _aerosol.load_table(str(profile["aerosol"]), profile.get("aerosol_ln_sigma"), edges)
     elif profile.get("aerosol_ln_sigma") is not None:
         raise ValueError("profile['aerosol_ln_sigma'] is set without profile['aerosol']: it cannot act.")
-    ptop = float(profile.get("art_ptop_bar", constants.ART_PTOP_BAR))
-    pbtm = float(profile["art_pbtm_bar"])
+    ptop = float(constants.ART_PTOP_BAR if profile.get("art_ptop_bar") is None else profile["art_ptop_bar"])
+    pbtm, nlayer = float(profile["art_pbtm_bar"]), constants.check_layer_count(profile["art_nlayer"])
     if not (0.0 < ptop < pbtm):
         raise ValueError(f"art_ptop_bar={ptop:g} / art_pbtm_bar={pbtm:g}: need 0 < top < bottom (bar)")
     # _interp_logk clamps log P at both ends. The low-P clamp is defensible (k is Doppler-dominated and
@@ -347,12 +347,12 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     mol_table = constants.MOLECULES if profile.get("molecule_table") is None else profile["molecule_table"]
     molmass = {key: float(mol_table[key]["molmass"]) for key in mols}
 
-    art = ArtTransPure(pressure_top=ptop, pressure_btm=pbtm, nlayer=int(profile["art_nlayer"]), integration=integration)
+    art = ArtTransPure(pressure_top=ptop, pressure_btm=pbtm, nlayer=nlayer, integration=integration)
     p_art_bar = np.asarray(art.pressure)  # ascending: exojax orders it top to bottom
     lnp_art = jnp.asarray(np.log(p_art_bar))
     logger.info(
         "[rt] ArtTransPure %s layers, P=[%.1e,%.1e] bar, chord integration %s",
-        profile["art_nlayer"],
+        nlayer,
         p_art_bar.min(),
         p_art_bar.max(),
         integration,
@@ -361,7 +361,7 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     opacia, opacia_he = _load_cia(nu_grid)
     logger.info("[rt] CIA + RT built; total %.1fs", time.time() - t0)
 
-    if profile.get("use_rayleigh", True):
+    if constants.check_flag("use_rayleigh", profile.get("use_rayleigh", True)):
         rayleigh_xs = (
             xsvector_rayleigh_gas(nu_grid, _polarizability["H2"], king_factor=constants.RAYLEIGH_KING_FACTOR),
             xsvector_rayleigh_gas(nu_grid, _polarizability["He"], king_factor=constants.RAYLEIGH_KING_FACTOR),
@@ -408,7 +408,7 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
             "molecules": mols,
             "nu_min": nu_min,
             "nu_max": nu_max,
-            "art_nlayer": int(profile["art_nlayer"]),
+            "art_nlayer": nlayer,
             "art_ptop_bar": ptop,
             "art_pbtm_bar": pbtm,
             "p_ref_bar": p_ref_bar,
@@ -744,7 +744,7 @@ def build_emis_model(trt: SimpleNamespace, profile: Profile) -> SimpleNamespace:
     differs = {
         k: (profile[k], have)
         for k, have in trt._settings.items()
-        if k in profile and casts.get(k, float)(profile[k]) != have
+        if profile.get(k) is not None and casts.get(k, float)(profile[k]) != have
     }
     if differs:
         raise ValueError(

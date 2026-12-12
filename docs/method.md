@@ -102,8 +102,8 @@ positions are uncorrelated within a band. It is written in JAX, so tangents pass
 
 ### Continua
 
-CIA (H2-H2, H2-He, always on), H2 and He Rayleigh in transmission only (on unless `use_rayleigh` is false; it is
-scattering, and the emission solver is pure absorption), exojax's `powerlaw_clouds`, $\kappa(\nu) = \kappa_0 (\nu / \nu_0)^\alpha$ per gram of atmosphere, and a grey deck below a free
+CIA (H2-H2, H2-He, always on), H2 and He Rayleigh in transmission only (on unless `use_rayleigh` is `False`, a bool:
+any other value is refused; it is scattering, and the emission solver is pure absorption), exojax's `powerlaw_clouds`, $\kappa(\nu) = \kappa_0 (\nu / \nu_0)^\alpha$ per gram of atmosphere, and a grey deck below a free
 pressure, in transmission and in emission (in emission the opaque layers radiate at the temperature of the level they
 sit at). The power law is a uniformly mixed nuisance, not a physical cloud. All are smooth across a band, so their band
 value adds identically to every g-ordinate.

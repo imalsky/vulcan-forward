@@ -159,6 +159,7 @@ def test_jit_takes_the_tables_as_an_argument_and_matches_bit_for_bit(models):
 
     lifted, h2o = rt.jit(depth), jnp.asarray(1.0e-3)
     assert np.array_equal(np.asarray(lifted(h2o)), np.asarray(jax.jit(depth)(h2o)))
+    assert np.array_equal(np.asarray(lifted(h2o=h2o)), np.asarray(lifted(h2o)))  # keywords pass through, as in jax.jit
     tables = {np.shape(v) for v in lifted.args[0].values()}
     consts = lifted.func.trace(*lifted.args, h2o).jaxpr.consts
     assert not [np.shape(c) for c in consts if np.shape(c) in tables]
@@ -273,11 +274,27 @@ def test_the_eclipse_photosphere_accounts_for_the_whole_eclipse_flux(models):
         ({"gs_cgs": -1.0e3}, "finite and positive"),
         ({"rp_cm": float("nan")}, "finite and positive"),
         ({"rstar_cm": -7.0e10}, "finite and positive"),
+        # one layer builds and gives a NaN spectrum; a fraction or a bool would be truncated without a word
+        ({"art_nlayer": 1}, "art_nlayer=1:"),
+        ({"art_nlayer": 2.5}, "art_nlayer=2.5:"),
+        ({"art_nlayer": True}, "art_nlayer=True:"),
+        ({"art_nlayer": 0}, "art_nlayer=0:"),
+        # the string 'False' is truthy, so it would turn Rayleigh on
+        ({"use_rayleigh": "False"}, "use_rayleigh='False'"),
     ],
 )
 def test_build_refuses_a_bad_profile(over, match):
     with pytest.raises(ValueError, match=match):
         exojax_rt.build_rt_model({**PROFILE, **over})
+
+
+@pytest.mark.usefixtures("root")
+def test_an_unset_top_pressure_reads_as_absent_in_both_builders():
+    """``art_ptop_bar: None`` is the default top, as the chemistry reads it from the same profile."""
+    profile = {**PROFILE, "art_ptop_bar": None}
+    rt = exojax_rt.build_rt_model(profile)
+    assert rt.art_ptop_bar == constants.ART_PTOP_BAR
+    assert exojax_rt.build_emis_model(rt, profile).art_ptop_bar == constants.ART_PTOP_BAR
 
 
 @pytest.mark.parametrize("key", ["rp_cm", "gs_cgs", "rstar_cm", "p_ref_bar", "art_pbtm_bar"])
@@ -326,6 +343,7 @@ def test_rayleigh_is_on_unless_the_profile_turns_it_off(models):
         ("T", np.nan, "opacity window"),
         ("mmw", 0.5, "mean molecular weight"),
         ("mmw", -2.33, "mean molecular weight"),
+        ("mmw", np.inf, "mean molecular weight"),
         ("h2o", -1.0e-3, "H2O mixing ratio"),
         ("h2o", 1.5, "H2O mixing ratio"),
         ("h2", np.nan, "H2 mixing ratio"),

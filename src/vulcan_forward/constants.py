@@ -6,6 +6,7 @@ machine with no data. Data locations live in ``paths``; planet geometry and run 
 
 from __future__ import annotations
 
+import numbers
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -22,6 +23,7 @@ __all__ = [
     "AEROSOL_WINDOW_SIGMA",
     "AEROSOL_WL_MAX_UM",
     "AEROSOL_WL_MIN_UM",
+    "ART_NLAYER_MIN",
     "ART_PTOP_BAR",
     "ATOMIC_MASSES",
     "ATOMIC_MASS_TOL_G_MOL",
@@ -67,6 +69,8 @@ __all__ = [
     "WIDE_BAND_NU_MIN",
     "check_band",
     "check_core_molecules",
+    "check_flag",
+    "check_layer_count",
     "check_profile_keys",
     "fixed_values",
 ]
@@ -122,6 +126,9 @@ WIDE_BAND_NU_MAX = 10000.0  # 1 um
 # down below about 225 K, where a solve raises or comes back uncertified.
 T_OPA_MIN_K = 200.0
 T_OPA_MAX_K = 3000.0
+
+# Fewest RT layers, art_nlayer: the geometry reads the second layer, so one layer builds and returns a NaN spectrum.
+ART_NLAYER_MIN = 2
 
 # Pressure, bar, at which the emission column's radius and gravity are anchored: the dayside photosphere sits near
 # 0.1 bar, two decades below the limb transmission sees, and 0.1 bar is HyDRA's convention (Gandhi & Madhusudhan 2018).
@@ -409,6 +416,59 @@ def check_band(nu_min: float, nu_max: float) -> None:
             "1 um the spectrum is set by the Na and K resonance lines and by hazes, which this model does not have, "
             "and the H2-H2 CIA table ends there. Narrow nu_min/nu_max."
         )
+
+
+def check_layer_count(nlayer: object) -> int:
+    """Return ``profile['art_nlayer']`` as an int, refusing a fraction, a bool or fewer than ``ART_NLAYER_MIN`` layers.
+
+    Parameters
+    ----------
+    nlayer : object
+        The profile's RT layer count.
+
+    Returns
+    -------
+    int
+        The layer count.
+
+    Raises
+    ------
+    ValueError
+        Naming the value and the fix.
+    """
+    if isinstance(nlayer, bool) or not isinstance(nlayer, numbers.Integral) or nlayer < ART_NLAYER_MIN:
+        raise ValueError(
+            f"art_nlayer={nlayer!r}: the RT needs a whole number of layers, at least {ART_NLAYER_MIN}. "
+            "State the case's layer count as an integer."
+        )
+    return int(nlayer)
+
+
+def check_flag(key: str, value: object) -> bool:
+    """Return the profile switch ``key``, refusing anything but a bool: the string 'False' would read as true.
+
+    Parameters
+    ----------
+    key : str
+        The profile key, for the message.
+    value : object
+        Its value.
+
+    Returns
+    -------
+    bool
+        The value.
+
+    Raises
+    ------
+    ValueError
+        Naming the key, the value and the fix.
+    """
+    if not isinstance(value, bool):
+        raise ValueError(  # noqa: TRY004 (a bad profile value, refused as the other profile checks are)
+            f"{key}={value!r} is not a bool, and a string such as 'False' reads as true: pass True or False."
+        )
+    return value
 
 
 def check_core_molecules(molecules: list[str], nu_min: float, nu_max: float) -> list[str]:

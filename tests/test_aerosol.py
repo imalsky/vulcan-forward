@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import itertools
+from functools import partial
 
 import numpy as np
 import pytest
@@ -149,6 +150,9 @@ def test_fetch_writes_a_table_the_loader_reads_at_the_case_s_width(tmp_path, mon
         aerosol.load_table(other, 0.5, edges)
     with pytest.raises(ValueError, match="needs profile"):
         aerosol.load_table(SPECIES, None, edges)
+    for width in ("0.5", True):  # read from text, or a flag
+        with pytest.raises(ValueError, match=rf"aerosol_ln_sigma={width!r} is not a number"):
+            aerosol.load_table(SPECIES, width, edges)
     with pytest.raises(ValueError, match="nothing is extrapolated"):
         aerosol.load_table(SPECIES, 0.5, np.array([500.0, 700.0]))
     with pytest.raises(ValueError, match="unknown species"):
@@ -259,6 +263,13 @@ def test_radius_outside_the_table_and_a_missing_table_are_refused(rt_ins):
     for log10_r in (NODES[0] - 0.01, NODES[-1] + 0.01):
         with pytest.raises(ValueError, match="outside"):
             rt.transmission_depth(aerosol=jnp.array([-6.0, log10_r]), **ins)
+    # an eager derivative gets the same refusal, not a tracer conversion failure
+    kappa = partial(_rt_opacity._aerosol_kappa, rt.aerosol)
+    outside = jnp.asarray(NODES[-1] + 0.01)
+    with pytest.raises(ValueError, match="outside"):
+        jax.jvp(kappa, (outside,), (jnp.asarray(1.0),))
+    with pytest.raises(ValueError, match="outside"):
+        jax.grad(lambda r: kappa(r)[0])(outside)
     jitted = jax.jit(lambda par: rt.transmission_depth(aerosol=par, **ins))
     assert np.all(np.isnan(np.asarray(jitted(jnp.array([-6.0, NODES[-1] + 0.01])))))
     for log10_r in (NODES[0], NODES[-1]):  # both ends of the table are inside it

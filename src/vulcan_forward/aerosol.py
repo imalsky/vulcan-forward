@@ -7,6 +7,7 @@ band means on the RT's grid. Numpy only: the in-graph lookup is in ``_rt_opacity
 
 from __future__ import annotations
 
+import numbers
 from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
@@ -142,7 +143,7 @@ def band_mean(nu: np.ndarray, values: np.ndarray, edges: np.ndarray) -> np.ndarr
     return np.diff(integral, axis=-1) / np.diff(edges)
 
 
-def load_table(name: str, ln_sigma: float | None, band_edges_cm: np.ndarray) -> AerosolTable:
+def load_table(name: str, ln_sigma: object, band_edges_cm: np.ndarray) -> AerosolTable:
     """Read species ``name``'s table and average it onto the RT's bands.
 
     Parameters
@@ -163,8 +164,8 @@ def load_table(name: str, ln_sigma: float | None, band_edges_cm: np.ndarray) -> 
     Raises
     ------
     ValueError
-        On an unknown species, an unstated width, a table of another format, species or width, a radius grid that
-        is not uniform, or bands outside the table's wavelengths.
+        On an unknown species, an unstated or non-numeric width, a table of another format, species or width, a
+        radius grid that is not uniform, or bands outside the table's wavelengths.
     FileNotFoundError
         If the table is not installed; the message gives the fetch command.
     """
@@ -174,6 +175,10 @@ def load_table(name: str, ln_sigma: float | None, band_edges_cm: np.ndarray) -> 
         raise ValueError(
             f"profile['aerosol']={name!r} needs profile['aerosol_ln_sigma'], the width in ln r of the log-normal size "
             "distribution: a table is built at one width, and the case states which."
+        )
+    if isinstance(ln_sigma, bool) or not isinstance(ln_sigma, numbers.Real):
+        raise ValueError(  # noqa: TRY004 (a bad profile value, refused as the other profile checks are)
+            f"aerosol_ln_sigma={ln_sigma!r} is not a number: state the width as a float, e.g. 0.5."
         )
     path = table_path(name)
     build = f"python -m vulcan_forward.fetch_aerosol --species {name} --ln-sigma {ln_sigma:g}"

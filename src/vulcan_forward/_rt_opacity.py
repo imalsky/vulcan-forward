@@ -78,17 +78,17 @@ def _load_cia(nu_grid: Array) -> tuple[OpaCIA, OpaCIA]:
 def _column_ok(T_art: Array, mmw_art: Array, vmr: dict[str, Array]) -> Array:
     """Return whether the column is one the RT can model: a scalar bool, or an error when the call is eager.
 
-    Temperatures inside the opacity window (the k-table and CIA interpolations clamp at their edges), a mean molecular
-    weight no lighter than atomic hydrogen, and every mixing ratio in [0, 1]. A NaN fails each test. Nothing can raise
-    under jit, so there the caller turns False into a NaN spectrum, which a consumer must check.
+    Temperatures inside the opacity window (the k-table and CIA interpolations clamp at their edges), a finite mean
+    molecular weight no lighter than atomic hydrogen, and every mixing ratio in [0, 1]. A NaN or an inf fails each
+    test. Nothing can raise under jit, so there the caller turns False into a NaN spectrum, which a consumer must check.
     """
     m_h = constants.ATOMIC_MASSES[constants.ATOM_COLS["H"]]
     bounds = {
         "temperature (K, the opacity window)": (T_art, constants.T_OPA_MIN_K, constants.T_OPA_MAX_K),
-        "mean molecular weight (amu)": (mmw_art, m_h, jnp.inf),
+        "mean molecular weight (amu, finite)": (mmw_art, m_h, jnp.inf),
         **{f"{name} mixing ratio": (v, 0.0, 1.0) for name, v in vmr.items()},
     }
-    passed = {name: jnp.all((x >= lo) & (x <= hi)) for name, (x, lo, hi) in bounds.items()}
+    passed = {name: jnp.all((x >= lo) & (x <= hi) & jnp.isfinite(x)) for name, (x, lo, hi) in bounds.items()}
     ok = jnp.all(jnp.stack(list(passed.values())))
     if not isinstance(ok, jax.core.Tracer) and not bool(ok):
 
@@ -227,8 +227,10 @@ def _aerosol_kappa(table: AerosolTable | None, log10_r_um: Array) -> Array:
     nodes = table.log10_r_um
     inside = (log10_r_um >= nodes[0]) & (log10_r_um <= nodes[-1])  # against the stored ends: both are in the table
     if not isinstance(inside, jax.core.Tracer) and not bool(inside):
+        # Under an eager jvp the radius carries a tangent and has no float.
+        r = "" if isinstance(log10_r_um, jax.core.Tracer) else f" 10^{float(log10_r_um):g} um"
         raise ValueError(
-            f"aerosol median radius 10^{float(log10_r_um):g} um is outside {table.name}'s table, "
+            f"aerosol median radius{r} is outside {table.name}'s table, "
             f"10^[{nodes[0]:g}, {nodes[-1]:g}] um. Reject the draw: nothing is clamped."
         )
     # Not clipped: a clip halves the derivative at the table's two ends, and ``inside`` already masks the outside.
@@ -296,10 +298,10 @@ def _jit_with_tables(pack: SimpleNamespace, fn: Callable[..., Any]) -> Callable[
     its own that reads the tables must not also be called inside ``fn``: its trace would keep the tracer.
     """
 
-    def traced(logk: dict[str, Array], *args: Any) -> Any:
+    def traced(logk: dict[str, Array], *args: Any, **kwargs: Any) -> Any:
         held, pack.logk = pack.logk, logk
         try:
-            return fn(*args)
+            return fn(*args, **kwargs)
         finally:
             pack.logk = held
 
