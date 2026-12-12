@@ -25,7 +25,7 @@ import warnings
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from importlib.metadata import version
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -373,17 +373,6 @@ def _peer_grid(dest_dir: Path, dest: Path) -> tuple[Path, dict[str, np.ndarray]]
         ) from e
 
 
-def _read_provenance(prov_path: Path) -> dict[str, dict[str, Any]]:
-    """Return the provenance record, empty if the file is absent; refuse a file that is not valid JSON."""
-    try:
-        return json.loads(prov_path.read_text()) if prov_path.exists() else {}
-    except ValueError as e:
-        raise RuntimeError(
-            f"{prov_path} is not valid JSON ({e}); refusing to overwrite the provenance record. Repair or move it, "
-            "then rerun."
-        ) from e
-
-
 def _progress(mol: str, msg: str) -> None:
     print(f"{mol:6s} {msg}", flush=True)
 
@@ -437,7 +426,8 @@ def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> No
         raise ValueError(f"no HITRAN set-up for {unknown}: one of {sorted(_SPECIES)}")
     dest_dir = paths.ensure_layout() / "exomolop"
     prov_path = dest_dir / "provenance.json"
-    prov = _read_provenance(prov_path)  # before the long build: a corrupt record found after it would leave no entry
+    # before the long build: a corrupt record found after it would leave no entry
+    prov = exomolop._read_provenance(prov_path)
     for mol in names:
         dest = exomolop.table_path(mol)
         if dest.exists() and not force:
@@ -464,7 +454,7 @@ def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> No
         tmp = dest.with_name(dest.name + ".part")
         _write(tmp, k, grid, mol, constants.MOLECULES[mol]["molmass"])
         _check_built(tmp, grid, peer)
-        prov = _read_provenance(prov_path)  # again: another fetch may have written a record during the build
+        prov = exomolop._read_provenance(prov_path)  # again: another fetch may have written a record during the build
         tmp.replace(dest)
         prov[mol] = {
             "dataset": EDITION,

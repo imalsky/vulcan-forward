@@ -240,21 +240,13 @@ def fetch(molecules: Iterable[str], force: bool = False) -> None:
     paths.ensure_layout()
     dest_dir = paths.exomolop_dir()
     prov_path = dest_dir / "provenance.json"
-    prov = {}
-    if prov_path.exists():
-        try:
-            prov = json.loads(prov_path.read_text())
-        except ValueError as e:
-            raise RuntimeError(
-                f"{prov_path} is not valid JSON ({e}); refusing to overwrite the "
-                "provenance record. Repair or move it, then rerun."
-            ) from e
+    prov = exomolop._read_provenance(prov_path)
     for mol in molecules:
         dest = exomolop.table_path(mol)
         if dest.exists() and not force:
             if mol in prov:
                 # Already attributed: no network, but re-stamp the curated DOI so a change to _DATASET_DOI reaches it.
-                doi = _DATASET_DOI.get(prov[mol].get("dataset"))
+                doi = _DATASET_DOI.get(prov[mol].get("dataset", ""))
                 if doi:
                     prov[mol]["doi"] = doi
                 print(f"{mol:6s} have  {dest.stat().st_size / 1e6:7.1f} MB")

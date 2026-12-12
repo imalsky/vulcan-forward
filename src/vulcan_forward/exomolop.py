@@ -80,6 +80,17 @@ def available() -> list[str]:
     return sorted(p.name.split(".")[0] for p in d.glob("*.ktable.h5"))
 
 
+def _read_provenance(prov_path: Path) -> dict[str, dict[str, Any]]:
+    """Return the provenance record, empty if the file is absent; refuse a file that is not valid JSON."""
+    try:
+        return json.loads(prov_path.read_text()) if prov_path.exists() else {}
+    except ValueError as e:
+        raise RuntimeError(
+            f"{prov_path} is not valid JSON ({e}); refusing to overwrite the provenance record. Repair or move it, "
+            "then rerun."
+        ) from e
+
+
 def provenance() -> dict[str, dict[str, Any]]:
     """Return what each installed table is, as recorded by ``fetch_exomolop`` and ``fetch_hitran``.
 
