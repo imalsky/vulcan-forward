@@ -150,6 +150,16 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   sections, as VULCAN 2 does (the maintainer decided): its hot-Jupiter configs leave `T_cross_sp = []` (`vulcan_cfg.py`,
   `cfg_examples/vulcan_cfg_HD189.py`, `cfg_HD189.txt`, `cfg_HD209.txt`); only the Earth example sets a list.
   (`use_fix_all_bot`, dead in upstream master, is no longer a vulcan3 key.)
+- A value of the wrong type or range is refused, not coerced: `art_nlayer` must be an integer of at least
+  `constants.ART_NLAYER_MIN` (one layer built and returned a NaN spectrum in transmission and emission, two is finite on
+  the miniature tables [M]; 2.5 was truncated to 2 and True read as 1), `use_rayleigh` a bool (the string 'False'
+  turned Rayleigh on) and `aerosol_ln_sigma` a number; `set_data_root('')`, the working directory, is refused.
+  `art_ptop_bar: None` reads as unset in both RT builders, as the chemistry reads it. `warm_start_ok` refuses a warm
+  column of another shape, as the solve does (a single row broadcast over every layer and gave True).
+  `converged_y_jvp` refuses a `ChemParams` theta with an array tangent or the reverse (jax.jvp needs one tree
+  structure). A network with no carbon or no oxygen is refused at the build: `c_o` is C/O at fixed oxygen. In the RT
+  column check an infinite mean molecular weight fails, and an out-of-table aerosol radius under an eager jvp or grad
+  gets the `ValueError`, not a tracer error.
 
 ## Opacity: correlated-k on ExoMolOP
 
@@ -583,7 +593,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - One abundance map: every initial column is renormalized to sum n_i = M, repaired onto
   the exact theta column ratios, and `atom_ini` is rebuilt from it. The retired masks map
   was not an exact elemental direction (sum n != M at init).
-- Repair groups (0.27.2, `_ELEMENTAL_REPAIR`): each element is repaired by one common
+- Repair groups (0.27.2, `constants.ELEMENTAL_REPAIR`): each element is repaired by one common
   factor on a group of carriers, carbon on (CO, CH4). CO alone needed factors down to -21
   on a cool CH4-dominated column and the solve died at step 1 (NaN). On a 7x7 (lnZ, c_o)
   box over six W39b profiles: CO-only minimum factor <= 0 at 10-26 of 49 points; with the
