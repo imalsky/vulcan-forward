@@ -412,6 +412,8 @@ def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> No
     ------
     ValueError
         On a species HITRAN is not set up for here.
+    RuntimeError
+        If provenance.json is not valid JSON.
     """
     import hapi
 
@@ -421,6 +423,13 @@ def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> No
         raise ValueError(f"no HITRAN set-up for {unknown}: one of {sorted(_SPECIES)}")
     dest_dir = paths.ensure_layout() / "exomolop"
     prov_path = dest_dir / "provenance.json"
+    try:  # before the long build: a corrupt record found after it would leave the table installed with no entry
+        prov = json.loads(prov_path.read_text()) if prov_path.exists() else {}
+    except ValueError as e:
+        raise RuntimeError(
+            f"{prov_path} is not valid JSON ({e}); refusing to overwrite the provenance record. Repair or move it, "
+            "then rerun."
+        ) from e
     for mol in names:
         dest = exomolop.table_path(mol)
         if dest.exists() and not force:
@@ -447,7 +456,6 @@ def fetch(molecules: Iterable[str], force: bool = False, workers: int = 1) -> No
         _write(tmp, k, grid, mol, constants.MOLECULES[mol]["molmass"])
         _check_built(tmp, grid, peer)
         tmp.replace(dest)
-        prov = json.loads(prov_path.read_text()) if prov_path.exists() else {}
         prov[mol] = {
             "dataset": EDITION,
             "doi": EDITION_DOI,

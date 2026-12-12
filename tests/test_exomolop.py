@@ -93,6 +93,17 @@ def test_missing_table_raises_with_the_fetch_command():
     assert "--molecules H2O" in msg
 
 
+def test_the_fetch_hint_sends_cs2_to_the_hitran_build_only():
+    """fetch_exomolop cannot get CS2 (ExoMolOP has no page for it) and would fail on the network, not the species."""
+    hint = exomolop._fetch_hint(["H2O", "CS2"])
+    assert "fetch_exomolop --molecules H2O\n" in hint
+    assert "H2O,CS2" not in hint
+    assert "fetch_hitran --molecules CS2" in hint
+    only = exomolop._fetch_hint(["CS2"])
+    assert "fetch_exomolop" not in only
+    assert "fetch_hitran --molecules CS2" in only
+
+
 @pytest.mark.parametrize(("mols", "err"), [(["NOT_A_MOLECULE"], KeyError), (["H2O", "H2O"], ValueError)])
 @pytest.mark.usefixtures("data_root")
 def test_unknown_or_repeated_molecules_raise_before_touching_the_disk(mols, err):
@@ -550,6 +561,24 @@ def test_a_download_on_another_grid_is_refused_and_deleted(download):
         fetch_exomolop.fetch(["CO2"])
     assert not exomolop.table_path("CO2").exists()
     assert not exomolop.table_path("CO2").with_name("CO2.ktable.h5.part").exists()
+
+
+def test_a_later_failure_keeps_the_record_of_a_table_already_replaced(download, monkeypatch):
+    serve, _ = download
+    serve()
+    fetch_exomolop.fetch(["H2O"])
+    real_urlopen = fetch_exomolop.urllib.request.urlopen
+
+    def fail_for_co2(req, *a, **k):
+        if "CO2" in req.full_url:
+            raise OSError("network down")
+        return real_urlopen(req, *a, **k)
+
+    monkeypatch.setattr(fetch_exomolop.urllib.request, "urlopen", fail_for_co2)
+    monkeypatch.setattr(fetch_exomolop, "resolve", lambda m: (f"https://x/{m}.h5", "NEWSET", "1H2-16O", False))
+    with pytest.raises(RuntimeError, match="network down"):
+        fetch_exomolop.fetch(["H2O", "CO2"], force=True)
+    assert exomolop.provenance()["H2O"]["dataset"] == "NEWSET"
 
 
 def test_fetch_refuses_to_overwrite_an_unreadable_provenance_record(download):

@@ -45,15 +45,25 @@ def table_path(molecule: str) -> Path:
 
 
 def _fetch_hint(missing: Iterable[str]) -> str:
-    """Return the message that says how to fetch the ``missing`` tables."""
-    return (
-        "ExoMolOP tables are never downloaded at run time. Fetch them "
-        "with:\n  python -m vulcan_forward.fetch_exomolop --molecules "
-        + ",".join(missing)
-        + "\nIf that reports SKIP for a species, ExoMolOP does not publish "
-        "one for it. Build CS2's from HITRAN lines with python -m "
-        "vulcan_forward.fetch_hitran --molecules CS2; drop C2H6."
-    )
+    """Return the message that says how to fetch the ``missing`` tables.
+
+    CS2 is built from HITRAN lines: fetch_exomolop cannot get it, so it is named only for fetch_hitran.
+    """
+    missing = list(missing)
+    exomol = [m for m in missing if m != "CS2"]
+    hint = "ExoMolOP tables are never downloaded at run time."
+    if exomol:
+        hint += (
+            "\nFetch them with:\n  python -m vulcan_forward.fetch_exomolop --molecules "
+            + ",".join(exomol)
+            + "\nIf that reports SKIP for a species, ExoMolOP does not publish one for it; drop C2H6."
+        )
+    if "CS2" in missing:
+        hint += (
+            "\nExoMolOP has no CS2. Build its table from HITRAN lines, after one ExoMolOP table is in place, with "
+            "python -m vulcan_forward.fetch_hitran --molecules CS2"
+        )
+    return hint
 
 
 def available() -> list[str]:

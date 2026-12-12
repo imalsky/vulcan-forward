@@ -252,7 +252,7 @@ def fetch(molecules: Iterable[str], force: bool = False) -> None:
                     prov[mol]["doi"] = doi
                 print(f"{mol:6s} have  {dest.stat().st_size / 1e6:7.1f} MB")
                 continue
-            # Present but unattributed, as an interrupted fetch leaves it: provenance is written once, at the end.
+            # Present but unattributed, as a fetch interrupted before the record was written leaves it.
             got = resolve(mol)
             if got is None:
                 print(f"{mol:6s} have  {dest.stat().st_size / 1e6:7.1f} MB  (provenance UNRESOLVED)")
@@ -282,6 +282,8 @@ def fetch(molecules: Iterable[str], force: bool = False) -> None:
         _assert_grid_matches(mol, tmp, dest, dest_dir)
         tmp.replace(dest)
         prov[mol] = _record(url, ds, iso, nat)
+        # Written now, not after the loop: a later molecule that fails must not leave this table with the old record.
+        prov_path.write_text(json.dumps(prov, indent=1, sort_keys=True))
         tag = "natural-abundance" if nat else f"principal ({iso})"
         print(f"{mol:6s} GET   {dest.stat().st_size / 1e6:7.1f} MB  {time.time() - t0:5.1f}s  {ds} {tag}")
     prov_path.write_text(json.dumps(prov, indent=1, sort_keys=True))

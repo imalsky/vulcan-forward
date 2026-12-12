@@ -126,6 +126,21 @@ class _ShortResponse(io.BytesIO):
         return False
 
 
+def test_a_corrupt_provenance_record_is_refused_before_the_build(tmp_path, monkeypatch):
+    """The CS2 build takes about 35 minutes: a record that cannot be updated must stop it before the download."""
+    (tmp_path / "exomolop").mkdir()
+    (tmp_path / "exomolop" / "provenance.json").write_text("{not json")
+    monkeypatch.setattr(fetch_hitran.paths, "ensure_layout", lambda: tmp_path)
+    monkeypatch.setattr(fetch_hitran.paths, "exomolop_dir", lambda: tmp_path / "exomolop")
+
+    def no_download(*_a, **_k):
+        raise AssertionError("the record must be checked before any download")
+
+    monkeypatch.setattr(fetch_hitran, "_download", no_download)
+    with pytest.raises(RuntimeError, match="not valid JSON"):
+        fetch_hitran.fetch(["CS2"])
+
+
 @pytest.mark.parametrize(("extra", "ok"), [(2, True), (5, False)])
 def test_download_accepts_only_the_one_byte_per_record_shortfall(monkeypatch, extra, ok):
     body = (_record(2001.0, 1e-21, 0.07, 0.0, 0.7) + "\n" + _record(2002.0, 1e-21, 0.07, 0.0, 0.7) + "\n").encode()
