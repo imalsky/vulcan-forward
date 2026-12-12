@@ -164,7 +164,7 @@ def load_table(name: str, ln_sigma: object, band_edges_cm: np.ndarray) -> Aeroso
     Raises
     ------
     ValueError
-        On an unknown species, an unstated or non-numeric width, a table of another format, species or width, a
+        On an unknown species, an unstated or non-numeric width, a table of another format, species, width or density, a
         radius grid that is not uniform, or bands outside the table's wavelengths.
     FileNotFoundError
         If the table is not installed; the message gives the fetch command.
@@ -181,20 +181,30 @@ def load_table(name: str, ln_sigma: object, band_edges_cm: np.ndarray) -> Aeroso
             f"aerosol_ln_sigma={ln_sigma!r} is not a number: state the width as a float, e.g. 0.5."
         )
     path = table_path(name)
+    # --force: fetch_aerosol leaves an installed table of the right width alone, so the plain command would do nothing.
     build = f"python -m vulcan_forward.fetch_aerosol --species {name} --ln-sigma {ln_sigma:g}"
+    rebuild = f"{build} --force"
     if not path.is_file():
         raise FileNotFoundError(f"no aerosol table at {path}. Build it once, offline: {build}")
     with np.load(path, allow_pickle=False) as data:
         if float(data["format"]) != TABLE_FORMAT:
-            raise ValueError(f"{path} has table format {float(data['format']):g}, not {TABLE_FORMAT}: rebuild it")
+            raise ValueError(
+                f"{path} has table format {float(data['format']):g}, not {TABLE_FORMAT}: rebuild it with {rebuild}"
+            )
         if str(data["species"]) != name:
-            raise ValueError(f"{path} holds species {str(data['species'])!r}, not {name!r}: rebuild it with {build}")
+            raise ValueError(f"{path} holds species {str(data['species'])!r}, not {name!r}: rebuild it with {rebuild}")
         wl, log10_r, kappa = data["wl_um"], data["log10_r_um"], data["kappa"]
         have, density, source = float(data["ln_sigma"]), float(data["density_g_cm3"]), str(data["source"])
     if have != ln_sigma:
         raise ValueError(
             f"{path} was built with ln_sigma={have:g}, and the case states aerosol_ln_sigma={ln_sigma:g}: state the "
-            f"table's width, or rebuild it with {build} --force"
+            f"table's width, or rebuild it with {rebuild}"
+        )
+    if density != constants.AEROSOL_DENSITY_G_CM3[name]:
+        raise ValueError(
+            f"{path} was built with density {density:g} g/cm^3, and constants.AEROSOL_DENSITY_G_CM3 has "
+            f"{constants.AEROSOL_DENSITY_G_CM3[name]:g}: the fitted mixing ratio would be scaled by the ratio without "
+            f"a message. Rebuild it with {rebuild}"
         )
     steps = np.diff(log10_r)
     if log10_r.size < 2 or not np.allclose(steps, steps[0], rtol=1e-9, atol=0.0) or steps[0] <= 0.0:

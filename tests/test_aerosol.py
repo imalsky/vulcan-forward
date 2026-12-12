@@ -157,6 +157,17 @@ def test_fetch_writes_a_table_the_loader_reads_at_the_case_s_width(tmp_path, mon
         aerosol.load_table(SPECIES, 0.5, np.array([500.0, 700.0]))
     with pytest.raises(ValueError, match="unknown species"):
         fetch_aerosol.fetch(["SiO2"], 0.5)
+    # a stale table is refused with a command that rebuilds it: fetch leaves a table of this width alone without --force
+    path = aerosol.table_path(SPECIES)
+    with np.load(path, allow_pickle=False) as z:
+        fields = dict(z)
+    for change, match in (({"density_g_cm3": 99.0}, "density 99"), ({"format": 1}, "table format 1")):
+        np.savez(path, **{**fields, **change})
+        with pytest.raises(ValueError, match=match) as err:
+            aerosol.load_table(SPECIES, 0.5, edges)
+        assert "--ln-sigma 0.5 --force" in str(err.value)
+    fetch_aerosol.fetch([SPECIES], 0.5, force=True)
+    aerosol.load_table(SPECIES, 0.5, edges)
 
 
 def test_band_mean_is_the_integral_of_the_piecewise_linear_function():
@@ -280,3 +291,12 @@ def test_radius_outside_the_table_and_a_missing_table_are_refused(rt_ins):
     assert bare.aerosol is None
     with pytest.raises(ValueError, match="built without a condensate"):
         bare.transmission_depth(aerosol=jnp.array([-6.0, -1.0]), **ins)
+
+
+@pytest.mark.parametrize("vector", [[1.0], [-6.0, -1.0, 9.0]])
+@pytest.mark.parametrize("term", ["cloud", "aerosol"])
+def test_a_cloud_or_aerosol_vector_of_the_wrong_length_is_refused(rt_ins, term, vector):
+    """JAX clamps an index past the end, so a short vector would read its last entry twice and a long one drop one."""
+    rt, _bare, ins = rt_ins
+    with pytest.raises(ValueError, match=rf"{term} has shape \({len(vector)},\), expected \(2,\)"):
+        rt.transmission_depth(**{term: jnp.asarray(vector)}, **ins)

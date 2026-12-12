@@ -198,6 +198,13 @@ def _ckd_continuum(
         cont = cont + art.opacity_profile_xs(
             jnp.broadcast_to(xs_he[None, :], (nl, nb)), vmr_to_mmr(vmr_he, _HE_MOLMASS, mmw_art), _HE_MOLMASS, g_prof
         )
+    for name, vec in (("cloud", cloud), ("aerosol", aerosol)):
+        # Shapes are static under jit. JAX clamps an index past the end, so a short vector would read a wrong entry.
+        if vec is not None and jnp.shape(vec) != (2,):
+            raise ValueError(
+                f"{name} has shape {tuple(jnp.shape(vec))}, expected (2,): "
+                + ("[log10 kappac0, alphac]" if name == "cloud" else "[log10 mass mixing ratio, log10 radius (um)]")
+            )
     if cloud is not None:
         # kappa is per gram of atmosphere (pRT convention), so dtau = kappa dP_cgs / g with no 1/m_u; exojax folds
         # bar_cgs / m_u into its per-molecule opacity_factor instead.
