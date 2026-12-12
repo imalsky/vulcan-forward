@@ -217,6 +217,8 @@ def test_emission_routes_agree_and_opacity_sets_the_bottom_optical_depth(models)
         assert np.all(np.asarray(tau_wo[i]) < np.asarray(tau)), m
     thick = em.tau_bottom(_vmr(1.0e-1, 1.0e-1), HALF, T, MMW, HALF)
     assert np.all(np.asarray(thick) > np.asarray(tau))
+    with pytest.raises(ValueError, match="vmr_he"):
+        em.tau_bottom(vmr, HALF, T, MMW)
 
 
 def test_the_eclipse_flux_at_fixed_mass_is_the_model_rebuilt_there(models):
@@ -297,11 +299,16 @@ def test_an_unset_top_pressure_reads_as_absent_in_both_builders():
     assert exojax_rt.build_emis_model(rt, profile).art_ptop_bar == constants.ART_PTOP_BAR
 
 
-@pytest.mark.parametrize("key", ["rp_cm", "gs_cgs", "rstar_cm", "p_ref_bar", "art_pbtm_bar"])
+@pytest.mark.parametrize("key", ["rp_cm", "gs_cgs", "rstar_cm", "p_ref_bar", "art_pbtm_bar", "molecules", "nu_min"])
 def test_build_refuses_a_missing_setting_that_has_no_default(key):
-    """The planet, the reference pressure and the column bottom belong to the caller's case: none is filled in."""
+    """The planet, the reference pressure and the column bottom belong to the caller's case: none is filled in.
+
+    A key set to None is as missing as an absent one, and is named the same way.
+    """
     with pytest.raises(ValueError, match=rf"profile is missing \['{key}'\], which have no default"):
         exojax_rt.build_rt_model({k: v for k, v in PROFILE.items() if k != key})
+    with pytest.raises(ValueError, match=rf"profile is missing \['{key}'\], which have no default"):
+        exojax_rt.build_rt_model({**PROFILE, key: None})
 
 
 @pytest.mark.parametrize(

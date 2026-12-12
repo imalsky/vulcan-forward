@@ -89,7 +89,7 @@ _RT_KEYS = {
 
 def _require_positive(profile: Profile, *keys: str) -> None:
     """Refuse a profile in which a required setting is missing or not a positive number: none has a default."""
-    missing = [k for k in keys if k not in profile]
+    missing = [k for k in keys if profile.get(k) is None]
     if missing:
         raise ValueError(
             f"profile is missing {missing}, which have no default: "
@@ -305,7 +305,7 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     t0 = time.time()
     constants.check_profile_keys(profile)
     _require_positive(profile, *_RT_KEYS)
-    unset = [k for k in ("molecules", "nu_min", "nu_max", "art_nlayer") if k not in profile]
+    unset = [k for k in ("molecules", "nu_min", "nu_max", "art_nlayer") if profile.get(k) is None]
     if unset:
         raise ValueError(f"profile is missing {unset}, which have no default: state the case's values.")
     mols = list(profile["molecules"])
@@ -543,7 +543,7 @@ class _Emission:
         vmr_h2: Array,
         T_art: Array,
         mmw_art: Array,
-        vmr_he: Array,
+        vmr_he: Array | None = None,
         cloud: Array | None = None,
         lnR0: Array | float = 0.0,
         deck: Array | float | None = None,

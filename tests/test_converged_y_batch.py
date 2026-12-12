@@ -191,6 +191,9 @@ def test_inputs_that_would_be_ignored_are_refused(runs):
         ({"use_photo": "False"}, "use_photo='False' must be true or false"),
         ({"nz": 20.9}, r"profile\['nz'\]=20.9 is not a whole number"),
         ({"count_max": 2.7}, r"profile\['count_max'\]=2.7 is not a whole number"),
+        # a bool is not a count: True would become 1
+        ({"nz": True}, r"profile\['nz'\]=True is not a whole number"),
+        ({"yconv_cri": None}, r"profile is missing \['yconv_cri'\], which have no default"),
         ({"yconv_cri": float("nan")}, r"yconv_cri'\]=nan must be a finite number above 0"),
         ({"yconv_cri": -1.0}, r"yconv_cri'\]=-1.0 must be a finite number above 0"),
         ({"cfg_overrides": {"network": "thermo/NCHO_photo_network.txt"}}, "freezes at its first import"),

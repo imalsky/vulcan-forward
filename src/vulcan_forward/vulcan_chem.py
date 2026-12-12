@@ -214,7 +214,7 @@ def _configured_cfg(profile: Profile) -> Any:
             + "; ".join(f"{k} ({_CHEMISTRY_KEYS[k]})" for k in missing)
             + "."
         )
-    unset = [k for k in ("use_photo", "yconv_cri") if k not in profile]
+    unset = [k for k in ("use_photo", "yconv_cri") if profile.get(k) is None]
     if unset:
         raise ValueError(f"profile is missing {unset}, which have no default: state the case's values.")
     select_network(profile["network"], profile["atom_list"])
@@ -237,8 +237,8 @@ def _configured_cfg(profile: Profile) -> Any:
     # is not None: count_min=0 and yconv_min=0 are legitimate values.
     for key, cast in _OPTIONAL_CFG_KEYS.items():
         if profile.get(key) is not None:
-            if cast is int and not float(profile[key]).is_integer():
-                raise ValueError(f"profile[{key!r}]={profile[key]!r} is not a whole number: int() would truncate it.")
+            if cast is int and (isinstance(profile[key], bool) or not float(profile[key]).is_integer()):
+                raise ValueError(f"profile[{key!r}]={profile[key]!r} is not a whole number: state an integer.")
             setattr(cfg, key, cast(profile[key]))
     for _k, _v in overrides.items():
         setattr(cfg, _k, _v)
