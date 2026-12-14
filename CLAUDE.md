@@ -181,4 +181,5 @@ policy: the project-root `CLAUDE.md`.
 ## Where things live
 
 - Module map: `docs/method.md` "Modules"; the methods, their sources and the glossary are in the same file.
+- Architecture, API and settings: `docs/architecture.md`, `docs/api.md`, `docs/settings.md`.
 - `tests/test_contract.py`: the library contract. `tests/test_e2e_rt_reference.py`: the pRT gate.

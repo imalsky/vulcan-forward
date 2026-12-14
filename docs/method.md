@@ -261,7 +261,7 @@ refused: an error when eager, a NaN flux under `jax.jit`.
 | `lnKzz` | ln of the eddy-diffusion multiple |
 | `Dzz` | Molecular diffusion coefficient |
 | `T`, `T_art`, `Ti` | Temperature on the chemistry grid, on the ART grid, at interfaces |
-| `P`, `dP`, `logP_*`, `lnp_*` | Pressure, a layer's pressure thickness, log10 pressure, natural-log pressure |
+| `P`, `logP_*`, `lnp_*` | Pressure, log10 pressure, natural-log pressure |
 | `M`, `Mn` | Total number density per layer |
 | `Hp_i`, `Hpi_i` | Scale height at cells and at interfaces |
 | `A0`, `A`, `B`, `Bs`, `E_np`, `Msys` | Column element totals and the matrices of the elemental repair |
