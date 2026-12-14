@@ -1,13 +1,14 @@
 """End-to-end RT reference tests against committed petitRADTRANS spectra.
 
-Six cases, through ``build_rt_model`` and ``build_emis_model``, compared per band against pRT 3.4.0 reading the same
-ExoMolOP k-table files: three lines-only, and three with the continuum on (CIA in transmission and emission, CIA and
-Rayleigh in transmission), where both codes also read the same HITRAN CIA tables. Each fixture in tests/data/ records
+Eleven cases, through ``build_rt_model`` and ``build_emis_model``, compared per band against pRT 3.4.0 reading the
+same k-table files. At 1-5 um: three lines-only, and three with the continuum on (CIA in transmission and emission, CIA
+and Rayleigh in transmission), where both codes also read the same HITRAN CIA tables. At 5-12 um: H2O lines-only and
+CIA in both observables, and the WASP-39b column with the survey's absorbers. Each fixture in tests/data/ records
 in its ``meta`` the pRT version, opacity files, case constants, the generating pRT script, the achieved agreement and
 the tolerances asserted here (3x achieved). petitRADTRANS is never a test dependency.
 
 Skips without exojax, h5py, the data root or the k-tables of the five required absorbers, never by
-``pytest.importorskip("exojax")`` at module scope. The 8-species case is in the full tier,
+``pytest.importorskip("exojax")`` at module scope. The two multi-species cases are in the full tier,
 ``VULCAN_FORWARD_RUN_FULL=1``.
 """
 
@@ -172,9 +173,13 @@ def test_transmission_isothermal_h2o_matches_prt():
     _assert_stats(r, meta, "isothermal H2O radius vs pRT")
 
 
-@pytest.mark.skipif(
-    os.environ.get("VULCAN_FORWARD_RUN_FULL") != "1", reason="8-species case, full tier: set VULCAN_FORWARD_RUN_FULL=1"
+FULL = pytest.mark.skipif(
+    os.environ.get("VULCAN_FORWARD_RUN_FULL") != "1",
+    reason="multi-species case, full tier: set VULCAN_FORWARD_RUN_FULL=1",
 )
+
+
+@FULL
 def test_transmission_w39b_8species_matches_prt():
     z, meta = _load("prt_ref_w39b_8species_trans.npz")
     mols = ["H2O", "CH4", "CO", "CO2", "H2S", "SH", "SO", "SO2"]
@@ -373,16 +378,21 @@ def test_emission_h2o_matches_prt():
     _assert_stats(r, meta, "H2O emission flux vs pRT")
 
 
-def _continuum_ratio(name):
+def _prt_ratio(name):
     """Return the engine's spectrum over pRT's per band, on the column and settings the fixture carries.
 
+    The column's absorbers are its ``vmr_<molecule>`` arrays; the case's other molecules sit at zero mixing ratio.
     tools/prt_continuum_reference.py records its statistics through this function.
     """
     z, meta = _load(name)
     cfg = meta["config"]
     lo, hi = cfg["wl_um"]
+    mols = cfg.get("molecules", REQUIRED)
+    missing = [m for m in mols if not exomolop.table_path(m).exists()]
+    if missing:
+        pytest.skip(f"k-tables absent for {missing}; python -m vulcan_forward.fetch_exomolop --molecules {missing}")
     prof = {
-        "molecules": REQUIRED,
+        "molecules": mols,
         "nu_min": 1.0e4 / hi,
         "nu_max": 1.0e4 / lo,
         "art_nlayer": cfg["nlayer"],
@@ -395,10 +405,15 @@ def _continuum_ratio(name):
         "use_rayleigh": cfg["use_rayleigh"],
     }
     trt = exojax_rt.build_rt_model(prof)
-    args = (_h2o_only(jnp.asarray(z["vmr_h2o"])), *(jnp.asarray(z[k]) for k in ("vmr_h2", "T_K", "mmw")))
+    zeros = jnp.zeros(cfg["nlayer"])
+    vmr = {m: jnp.asarray(z[f"vmr_{m.lower()}"]) if f"vmr_{m.lower()}" in z else zeros for m in mols}
+    args = (vmr, *(jnp.asarray(z[k]) for k in ("vmr_h2", "T_K", "mmw")))
     if cfg["observable"] == "transmission":
         model, key = trt, "prt_depth_ppm"
         spec = 1e6 * np.asarray(trt.transmission_depth(*args, vmr_he=jnp.asarray(z["vmr_he"])))
+        if cfg.get("ratio_of") == "radius":
+            spec = np.sqrt(spec)
+            z = {**z, key: np.sqrt(z[key])}
     else:
         model, key = exojax_rt.build_emis_model(trt, prof), "prt_flux_per_cm1"
         spec = np.asarray(model.emission_flux(*args, vmr_he=jnp.asarray(z["vmr_he"])))
@@ -419,7 +434,27 @@ def test_continuum_matches_prt(name):
     The columns carry little H2O (1e-5 in transmission, 1e-4 in emission), and both codes read the same HITRAN 2011 CIA
     tables. Rayleigh is each code's own cross-section, so its case carries the formula difference too.
     """
-    _assert_stats(_continuum_ratio(name), _load(name)[1], f"{name} vs pRT")
+    _assert_stats(_prt_ratio(name), _load(name)[1], f"{name} vs pRT")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "prt_ref_mir_h2o_trans.npz",
+        "prt_ref_mir_h2o_emission.npz",
+        "prt_ref_mir_cia_trans.npz",
+        "prt_ref_mir_cia_emission.npz",
+        pytest.param("prt_ref_mir_w39b_trans.npz", marks=FULL),
+    ],
+)
+def test_mid_infrared_matches_prt(name):
+    """The 1-5 um cases repeated at 5-12 um, MIRI LRS's band, against pRT on the same k-table and CIA files.
+
+    Lines-only H2O in transmission and emission, CIA on H2O-poor columns, and the WASP-39b column with every survey
+    absorber that has a band here, CS2 on its HITRAN-built table. No case carries Rayleigh: scaled as lambda^-4 from the
+    1-5 um case, it is under 1 ppm here (an estimate).
+    """
+    _assert_stats(_prt_ratio(name), _load(name)[1], f"{name} vs pRT")
 
 
 def test_eclipse_flux_carries_the_tau_two_thirds_photospheric_radius():

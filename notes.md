@@ -27,11 +27,12 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - CI (`.github/workflows/tests.yml`): a lint job (pre-commit and the size limits); the normal tier serially on Python
   3.10, 3.11 and 3.12 with single-threaded XLA, numpy<2, vulcan3 from `imalsky/VULCAN3@main` and no exojax (the RT tests
   skip); and a coverage job (exojax, no data tree, `fail_under` 80).
-- Normal tier, plain `pytest tests`, on daw with single-threaded XLA at `-n 6`: 245 passed, 25 skipped in 3 min 17 s
-  [M, 0.39.0 plus the boundary-temperature refusal].
+- Normal tier, plain `pytest tests`, on daw with single-threaded XLA at `-n 6`: 282 passed, 9 skipped in 5 min 0 s
+  [M, 0.39.0 plus the 5-12 um pRT fixtures].
 - Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the five `@FULL` queue/gradient tests and the
-  8-species pRT case. Last run, at `-n 6 --dist worksteal`, single-threaded XLA, on daw: `f0748ae` (0.34.0), 220 passed
-  in 33.9 min [M]. It has not run on the current tree. On the 0.29.0 tree two tests failed on the queue-vs-batch knife
+  two multi-species pRT cases (8 species at 3-5 um, the WASP-39b survey column at 5-12 um). Last run, at `-n 6 --dist
+  worksteal`, single-threaded XLA, on daw: `f0748ae` (0.34.0), 220 passed in 33.9 min [M]. It has not run on the
+  current tree. On the 0.29.0 tree two tests failed on the queue-vs-batch knife
   edge at the recorded 6.874e-2 ("Batched routes").
 - Known defect, no shipped number moves: the `ckd.overlap` sort-crossing jumps ("Opacity: correlated-k on ExoMolOP").
 
@@ -499,6 +500,40 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   - With the term off in the engine call, each case fails its bars: CIA off gives max 4.4 % (transmission) and
     10.2 % (emission) against bars of 0.073 % and 0.53 %; the H2-He pair alone off gives max 0.175 % and 0.88 %;
     Rayleigh off gives max 1.36 % against 0.109 %. He is about 1 % of the Rayleigh term, too small to gate alone.
+- The mid-infrared fixtures `tests/data/prt_ref_mir_*.npz` (same tool, pRT 3.4.0) repeat the H2O lines-only and CIA
+  cases at 4.95-12.2 um (mask 5.0-12.08 um, past MIRI LRS's last bin at 12.05 um) on the same columns, and add the
+  WASP-39b column (Tsai et al. 2023, lines only, to 20 bar) with NH3, HCN, C2H2, OCS, CS, H2CO and CS2 at 1e-5 each.
+  Bars are 3x achieved; the WASP-39b case is in the full tier. Engine over pRT, rms / max dev from mean / max |r-1|,
+  in % [M, daw CPU]:
+  - H2O isothermal transmission (radius): 0.0039 / 0.028 / 0.026; depth difference worst 6.9 ppm, median 0.7.
+  - H2O emission: 0.100 / 0.46 / 0.59; the engine is brighter by 0.02 % at 5-6 um, rising to 0.27 % at 11-12 um.
+  - CIA transmission: 0.031 / 0.17 / 0.20; depth difference worst 43 ppm, median 4.8. The CIA term is 137.8 ppm in
+    the engine against 137.3 in pRT, differing by rms 1.4 ppm, max 6.7.
+  - CIA emission: 0.077 / 0.43 / 0.50; the CIA term agrees to rms 0.0009 %.
+  - WASP-39b: mean ratio 0.9974, 0.113 / 0.36 / 0.62; depth difference worst 150 ppm at 8.08 um, median 61.
+- The three H2O-only 5-12 um cases sit above the 1-5 um bars (H2O emission max dev 0.46 % against 0.18 %). The cause
+  is the k-table interpolation rule, not the RT. pRT 3.4.0 interpolates k linearly in T and in P: a probe of its
+  Fortran `interpolate_line_opacities` matches k bilinear in (T, P) to 1e-10. The engine interpolates ln k linearly in
+  T and ln P, as exojax's `interpolate_log_k_2d` (`tests/test_ckd.py`). Evidence [M]:
+  - Set-up: a 1e-8 bar top or twice the layers gives H2O transmission rms 0.0030 / 0.0038 % (from 0.0039) and CIA
+    transmission 0.037 / 0.032 % (from 0.031).
+  - Nodes: H2O isothermal transmission on the table's T nodes, 1000 and 1500 K, rms 0.0039 / 0.0045 %, max dev
+    0.028 / 0.025 %; off them, 1050 and 1550 K, rms 0.021 / 0.024 %, max dev 0.17 / 0.22 %.
+  - Swap: pRT's rule in the engine gives, at 5-12 um, H2O transmission 0.0013 / 0.0092 / 0.011, H2O emission
+    0.011 / 0.086 / 0.12, CIA transmission 0.0028 / 0.0083 / 0.025, CIA emission 0.0045 / 0.025 / 0.053, all inside
+    the 1-5 um bars, and WASP-39b 0.109 / 0.35 / 0.56, so that case's residual is not the interpolation. The 1-5 um
+    cases tighten as well (H2O emission rms 0.020 to 0.008 %).
+  - Held-out nodes of the H2O table at 4.95-12.2 um, the middle node predicted from neighbours two apart: in T, ln k
+    errs by a median 7.2-7.4 % against 7.5-13.6 % for linear k (90th percentile 51-58 % against 55-101 %); in P at
+    1000 K the two are even at 1e-3 to 1e-1 bar and ln k is better at 1 bar (5.7 % against 8.7 %). The engine's rule
+    stays.
+  - Size against the data: the WASP-39b MIRI LRS bins (0.25 um) carry depth errors of 106-1117 ppm, median 239,
+    median 630 at 10-12 um; the H2O and CIA transmission differences average -0.7 and -12 ppm over 10-12 um.
+- Not covered at 5-12 um: CH4's 7.7 um band and SH (the WASP-39b column holds little of either: leave-one-out terms
+  peak at 0.8 and 0 ppm) [M]. CS2 is checked through the RT only: pRT read the engine's HITRAN-built table and has
+  no CS2 opacity of its own. No case carries Rayleigh: scaled as lambda^-4 from the 1-5 um term it is under 1 ppm
+  [E]. The other absorbers' terms peak between 19 ppm (H2S) and 1368 ppm (CS2, 6.61 um) [M]. Every k-table the survey
+  uses, CS2 included, is finite with no all-zero band over 4.95-12.2 um at every p, T and g [M].
 - The W39b 8-species case builds its grid to 20 bar, not the fixture's 50 bar: the Tsai et al. 2023 profile reaches
   3507 K at 50 bar (3000 K at 23 bar, 3400 K at 43 bar), outside the opacity window, so the engine refuses it. Those
   layers are opaque in transit: at 20 bar the mean ratio is 0.998289, rms 0.0960 %, max 0.342 % against the 50 bar

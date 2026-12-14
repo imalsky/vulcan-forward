@@ -60,6 +60,41 @@ PINNED_STATS = {
         "rms_pct": 0.05154383190118808,
         "max_dev_pct": 0.1781082417189661,
     },
+    "prt_ref_mir_h2o_trans.npz": {
+        "n_wl": 902,
+        "arrays": ("wl_um", "prt_depth_ppm", "prt_radius_cm"),
+        "mean_ratio": 1.0000111401387217,
+        "rms_pct": 0.0038898353026679063,
+        "max_dev_pct": 0.027566231575038014,
+    },
+    "prt_ref_mir_h2o_emission.npz": {
+        "n_wl": 902,
+        "arrays": ("wl_um", "prt_flux_per_cm1", "prt_flux_lambda"),
+        "mean_ratio": 1.0012389178551089,
+        "rms_pct": 0.09968185742899943,
+        "max_dev_pct": 0.46406908845892936,
+    },
+    "prt_ref_mir_cia_trans.npz": {
+        "n_wl": 902,
+        "arrays": ("wl_um", "prt_depth_ppm", "prt_depth_lines_ppm"),
+        "mean_ratio": 0.9997396398732876,
+        "rms_pct": 0.031037400876305937,
+        "max_dev_pct": 0.1690355577923075,
+    },
+    "prt_ref_mir_cia_emission.npz": {
+        "n_wl": 902,
+        "arrays": ("wl_um", "prt_flux_per_cm1", "prt_flux_lambda", "prt_flux_lines_per_cm1"),
+        "mean_ratio": 1.0007178269008123,
+        "rms_pct": 0.07675550826260716,
+        "max_dev_pct": 0.4273097080357724,
+    },
+    "prt_ref_mir_w39b_trans.npz": {
+        "n_wl": 902,
+        "arrays": ("wl_um", "prt_depth_ppm"),
+        "mean_ratio": 0.9973926450949873,
+        "rms_pct": 0.11309526039679176,
+        "max_dev_pct": 0.3631150572188102,
+    },
 }
 # The provenance every pRT fixture carries: the generating script (path and text), the configuration, the opacity files
 # and the estimator behind it.
@@ -99,7 +134,15 @@ def test_fixture_is_the_pinned_verification(name):
         assert 2.0 <= tol[key] / st[key] <= 4.0, (name, key)
 
 
-@pytest.mark.parametrize("name", ["prt_ref_emission_h2o.npz", "prt_ref_cont_cia_emission.npz"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "prt_ref_emission_h2o.npz",
+        "prt_ref_cont_cia_emission.npz",
+        "prt_ref_mir_h2o_emission.npz",
+        "prt_ref_mir_cia_emission.npz",
+    ],
+)
 def test_emission_fixture_unit_conversion_is_recorded_and_consistent(name):
     """The pRT flux is stored both ways, and the per-cm^-1 array is the per-cm-wavelength array over nu_tilde^2.
 
