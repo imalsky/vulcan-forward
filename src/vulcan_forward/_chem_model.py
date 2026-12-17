@@ -166,6 +166,13 @@ class _ChemSetup:
         # Geometry from the runner's own refresh kernel, so the initial carry equals what the in-loop refresh maintains.
         # The runner recomputes vm in-loop from atm.Dzz, so rebuilding Dzz fixes the whole molecular-diffusion channel.
         refresh_lane = self.refresh_static._replace(Tco=T)
+        # A Python 0.0 is ChemParams' default, no mass given: the build's gravity stays a Python float, because the same
+        # value as a jax scalar moves the eager refresh scan by an ulp. Otherwise the in-loop refresh reads gravity from
+        # the carry's r_gs, so the lane's static and its carry both take it.
+        if not (isinstance(_p.lnM, float) and _p.lnM == 0.0):
+            gs = jnp.float64(self.refresh_static.gs) * jnp.exp(jnp.asarray(_p.lnM, dtype=jnp.float64))
+            refresh_lane = refresh_lane._replace(gs=gs)
+            pv_T = pv_T._replace(r_gs=gs)
         mu_i, g_i, Hp_i, dz_i, zco_i, dzi_i, Hpi_i = atm_refresh.update_mu_dz_jax(ymix0, refresh_lane)
         Dzz_new, _Dzz_cen, vm_new = atm_jax.mol_diff(self.phys0._replace(Tco=T), spec_atm, M, g_i, Hp_i, dz_i)
         if not (spec_atm.use_vm_mol and spec_atm.use_moldiff):
@@ -300,7 +307,8 @@ class _ChemSetup:
         Returns
         -------
         ProfileVars
-            The per-proposal arrays (n_0, Kzz, atom_ini and, with condensation on, the rebuilt c_* arrays).
+            The per-proposal arrays (n_0, Kzz, atom_ini, r_Tco, r_gs and, with condensation on, the rebuilt c_*
+            arrays).
         """
         init, _atm_T = self._prep(theta)
         return init.pv

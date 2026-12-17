@@ -8,8 +8,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.39.0 on `main`, unreleased: `build_rt_model(...).jit` jits a consumer's function with the k-tables as an
-  argument ("Library and data contract"). The last tag is `v0.34.0` (`f0748ae`, on TestPyPI); later versions sit on
+- Version 0.40.0 on `main`, unreleased: the chemistry takes the planet mass as the optional entry `lnM`, so
+  `CHEM_EXTRAS` is `("s_o", "lnM")` ("Geometry and anchors"); 0.39.0 added `build_rt_model(...).jit`, which jits a
+  consumer's function with the k-tables as an argument ("Library and data contract"). The last tag is `v0.34.0`
+  (`f0748ae`, on TestPyPI); later versions sit on
   `main` untagged. Since 0.34.0 the engine has no `hminus` argument and no `HMINUS_*` constants ("Superseded designs"),
   the corrected composition shift changes warm and stage-2 starts ("Cold start, abundance map, carbon repair"), and a CS2
   k-table built offline from HITRAN lines is the one table not from ExoMolOP ("HITRAN-built CS2 table"). Earlier changes
@@ -27,13 +29,13 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - CI (`.github/workflows/tests.yml`): a lint job (pre-commit and the size limits); the normal tier serially on Python
   3.10, 3.11 and 3.12 with single-threaded XLA, numpy<2, vulcan3 from `imalsky/VULCAN3@main` and no exojax (the RT tests
   skip); and a coverage job (exojax, no data tree, `fail_under` 80).
-- Normal tier, plain `pytest tests`, on daw with single-threaded XLA at `-n 6`: 282 passed, 9 skipped in 5 min 0 s
-  [M, 0.39.0 plus the 5-12 um pRT fixtures].
-- Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the five `@FULL` queue/gradient tests and the
+- Normal tier, plain `pytest tests`, on daw with single-threaded XLA and the data root set, at `-n 4`: 283 passed, 11
+  skipped in 6 min 54 s [M, 0.40.0].
+- Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the six `@FULL` queue, gradient and
+  mixed-mass tests and the
   two multi-species pRT cases (8 species at 3-5 um, the WASP-39b survey column at 5-12 um). Last run, at `-n 6 --dist
-  worksteal`, single-threaded XLA, on daw: `f0748ae` (0.34.0), 220 passed in 33.9 min [M]. It has not run on the
-  current tree. On the 0.29.0 tree two tests failed on the queue-vs-batch knife
-  edge at the recorded 6.874e-2 ("Batched routes").
+  worksteal`, single-threaded XLA, on daw: 0.40.0, 294 passed in 41.8 min [M]. On the 0.29.0 tree two tests
+  failed on the queue-vs-batch knife edge at the recorded 6.874e-2 ("Batched routes").
 - Known defect, no shipped number moves: the `ckd.overlap` sort-crossing jumps ("Opacity: correlated-k on ExoMolOP").
 
 ## Library and data contract
@@ -428,9 +430,48 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   +3.30 ppm, unreachable in shipped consumers [M].
 - `lnM` (`transmission_depth_r`, default 0): the gravity at `p_ref_bar` scales e^lnM at
   the unchanged scaled radius, so GM scales e^lnM while lnR0 keeps its fixed-GM meaning.
-  RT-only: the chemistry column and a consumer's T-P tau keep M0. Pinned against a model
-  rebuilt at the scaled gravity (`tests/test_e2e_rt_reference.py`); lnM = 0 is the lnR0
-  path bit for bit. Transmission only; the emission functions take lnR0 alone.
+  Pinned against a model rebuilt at the scaled gravity (`tests/test_e2e_rt_reference.py`);
+  lnM = 0 is the lnR0 path bit for bit. Transmission only; the emission functions take lnR0
+  alone. A consumer's T-P tau keeps M0.
+- `lnM` in the chemistry (0.40.0, the optional entry after `s_o` in `CHEM_EXTRAS`; a named
+  `ChemParams.lnM` acts whatever the layout): `_prep` scales vulcan3's reference gravity
+  G Mp / Rp^2 by e^lnM at the config's Rp, in both the start geometry and the carry's `r_gs`.
+  The in-loop refresh reads `r_gs`; a solo solve refreshes on its first accepted step (W39b
+  `update_frq` 100), so a gravity in the start alone would be undone there. A queued job that
+  enters between the batch's refresh ticks waits for the next tick instead.
+- Neutral without a mass: with `lnM` not given (the Python default 0.0) `_prep` runs the 0.39.0
+  arithmetic, because a jax-scalar gravity of the same value moves the eager refresh scan by an
+  ulp (up to 3.0e-16 in Hp, dz, zco, dzi, Hpi and `budget_ref` on one of three cases) [M].
+  Against 0.39.0 all 527 arrays of the prep snapshot (eager, jitted, vmapped, warm) and one cold
+  W39b solve are bitwise, and jwst-transit-authority's default WASP-39 b reference
+  (`oracle.md` "Neutral changes are exact") is max|diff| = 0 on all 21 result arrays [M]. A
+  supplied lnM = 0 matches the model without the entry to 1e-13, not bitwise.
+- Gates: `tests/test_converged_y_batch.py` (start at lnM = x against a model built with Mp e^x
+  to 1e-12 on every leaf, named lnM on a model without the entry, the runner's refresh kernel
+  reproducing the start g, Hp, dz bitwise); full tier `tests/test_converged_y_queue.py`
+  (photolysis on, solo at lnM = 0.25 against the Mp e^0.25 build 3.2e-8 and 3.7e-8 on two runs,
+  812 steps each, a three-mass batch and a refilled two-lane queue against their solo solves up
+  to 8.7e-3, while the lnM = 0.25 column differs from lnM = 0 by up to 67 relative) and
+  `tests/test_converged_y_jvp.py` (the mass tangent: d ln g_s = 1, d ln Hp = -1 at the reference
+  layer, certified jvp at 114 steps with
+  max |d ln n / d lnM| 1.76) [M]. The jvp is not checked against a finite difference: a central
+  difference of CH4 at h = 0.01 and 0.005 gave -0.103 and -0.085 against the jvp's -0.120, the two
+  arms stopping a step apart, while CO2 and H2O agreed within 1% [M, an outside check].
+- Photolysis start: the first photo update recomputes the optical depth from the lane's dz
+  (2e-16 from the heavier build) but uses the build's previous diffuse flux, so the first
+  actinic flux differs from the heavier build's by 6.3e-3; the certified column ends within
+  1.3e-8 (727 steps each) and 2.05e-8 in an independent run [M, checks outside the test suite;
+  the full-tier queue test above holds the same bound].
+- The start `top_flux` is the prescribed file value or zero, not an escape flux: vulcan3's Earth
+  and HD209 configs list `diff_esc` with `use_topflux` off, where escape does not act, and W39b
+  lists none [I: code]. Every leaf of the start carry and atmosphere at lnM = 0.25 agrees with
+  the Mp e^0.25 build to 7.3e-16 (photolysis off); of the build-time statics only `phys0.gs`
+  keeps M0, and `mol_diff` does not read it [M]. Not rebuilt per lnM: the T-P (the build's or
+  the `tp_eval` hook's), the Kzz profile and the build's `chem.dz`.
+- Radius anchors: the chemistry holds the config's Rp at the interface nearest 1 bar on a gas
+  giant (1.26 bar at nz 20 [M]) and does not follow lnR0; the RT holds Rp_ref e^lnR0 at
+  `p_ref_bar`. One lnM gives both the same GM, not the same g(P); the size of that in a
+  retrieval is unmeasured.
 
 ## Emission solver and gravity
 

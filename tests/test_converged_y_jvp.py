@@ -26,6 +26,7 @@ if importlib.util.find_spec("vulcan3") is None:
 
 from vulcan_forward import vulcan_chem
 
+import jax
 import jax.numpy as jnp
 
 pytestmark = pytest.mark.skipif(
@@ -132,3 +133,31 @@ def test_eq_seed_certifies_and_the_tangent_certificate_ends_the_run(chem_eq):
     assert bool(cd_j.conv_normal)
     assert np.all(np.isfinite(np.asarray(dy)))
     assert acc_p < acc_j <= chem.count_max
+
+
+MASS_STEP = 0.01  # the lnM direction, in finite-difference-step units
+DLN_MIN = 1.0e-1  # max |d ln n / d lnM| over the observed cells: an order below the measured 1.76
+
+
+def test_the_mass_tangent_reaches_the_certified_solve():
+    """The lnM tangent at an lnM = 0 array entry: the start moves as d ln g_s = 1 and d ln Hp = -1 at the reference
+    layer per unit lnM, and the certified jvp returns a finite, nonzero dy.
+
+    Not a derivative-accuracy check: a central difference of CH4 in the mass is unstable here (notes "Geometry and
+    anchors").
+    """
+    chem = vulcan_chem.build_chem_model(SETTLE_PROFILE, chem_extras=("lnM",))
+    setup = chem.converged_y.__self__.setup
+    th, e_m = jnp.zeros(5), jnp.zeros(5).at[3].set(1.0)
+    (init, _atm), (d_init, _d_atm) = jax.jvp(setup.seeded_prep, (th,), (e_m,))
+    ref = setup.refresh_static.pref_indx
+    np.testing.assert_allclose(d_init.pv.r_gs / init.pv.r_gs, 1.0, rtol=1e-14)
+    np.testing.assert_allclose(d_init.Hp[ref] / init.Hp[ref], -1.0, rtol=1e-12)
+    y, dy, cd = chem.converged_y_jvp(th, MASS_STEP * e_m)
+    y, dy = np.asarray(y), np.asarray(dy) / MASS_STEP
+    obs = y / y.sum(axis=1, keepdims=True) > MIX_FLOOR
+    dln = float(np.abs(dy[obs] / y[obs]).max())
+    print(f"[mass jvp] accept_count {int(cd.accept_count)}; max |d ln n / d lnM| {dln:.3e}", flush=True)
+    assert bool(cd.conv_normal)
+    assert np.all(np.isfinite(dy))
+    assert dln > DLN_MIN

@@ -53,7 +53,7 @@ The chemistry model holds:
 | `co_bz_bound` | `co_bz_margin(y0)`: the C/O margin of the build's column. |
 | `co_bz_margin(y)` | ln(1 + O^O / O^C) on the column `y`: the largest `c_o` step the fixed-O guess allows ([method.md](method.md), section "Fixed-O C/O guess"). |
 | `y0` | The build's column `[nz, ni]`, cm^-3. |
-| `T_base`, `p_bar`, `dz` | The baseline temperature `[nz]` in K, the pressure `[nz]` in bar, the layer thickness `[nz]` in cm. |
+| `T_base`, `p_bar`, `dz` | The baseline temperature `[nz]` in K, the pressure `[nz]` in bar, the build's layer thickness `[nz]` in cm (at the config's mass: a solve at `lnM` != 0 builds its own). |
 | `sidx`, `species_masses`, `compo_array`, `atom_list` | Species name to column index; molar mass per species `[ni]` in g/mol; atoms per species `[ni, n_atoms]`; the element of each `compo_array` column (all of vulcan3's composition table, not only the network's). |
 | `nz`, `ni`, `chem_extras`, `count_max`, `yconv_min`, `conden_spec` | Sizes, the layout's extras, the step cap, the loose-branch tolerance, and the condensation metadata (`None` when condensation is off). |
 
@@ -63,10 +63,10 @@ The chemistry model holds:
 
 | Name | Meaning |
 |---|---|
-| `ChemParams(lnZ=0.0, c_o=0.0, lnKzz=0.0, tp=(), s_o=0.0)` | The named form, a JAX pytree. `lnZ`, `c_o`, `lnKzz`, `s_o` are natural logs of multiples of the baseline. `tp` is the `tp_eval` block, or one uniform temperature offset in K when there is no hook. A `tp` of the wrong length is refused by the first solve. |
-| `ChemParams.to_vector(extras=())` | The vector `[lnZ, c_o, lnKzz, *extras, *tp]`, float64. Pass the model's `chem_extras`. |
+| `ChemParams(lnZ=0.0, c_o=0.0, lnKzz=0.0, tp=(), s_o=0.0, lnM=0.0)` | The named form, a JAX pytree. `lnZ`, `c_o`, `lnKzz`, `s_o` are natural logs of multiples of the baseline. `lnM` is the natural log of the planet-mass multiple: the chemistry's gravity at the config's reference level scales by e^lnM at the config's radius. `tp` is the `tp_eval` block, or one uniform temperature offset in K when there is no hook. A `tp` of the wrong length is refused by the first solve. |
+| `ChemParams.to_vector(extras=())` | The vector `[lnZ, c_o, lnKzz, *extras, *tp]`, float64. Pass the model's `chem_extras`. The optional layout governs only the vector form: a solve given `ChemParams` reads `s_o` and `lnM` directly, whatever `chem_extras` the model was built with. |
 | `params_from_vector(theta, n_tp_params, *, has_tp_eval, extras=())` | `ChemParams` from a vector. Raises `ValueError` if `theta` is not one vector of exactly this layout's length. |
-| `CHEM_EXTRAS` | `("s_o",)`: the optional entries, in their positional order. |
+| `CHEM_EXTRAS` | `("s_o", "lnM")`: the optional entries, in their positional order. |
 
 ## Solves
 
@@ -130,7 +130,7 @@ A missing k-table or CIA table raises `FileNotFoundError`. A molecule with no en
 | Field | Meaning |
 |---|---|
 | `transmission_depth(vmr, vmr_h2, T_art, mmw_art, vmr_he=None, cloud=None, deck=None, aerosol=None)` | Transit depth (R_p(lambda)/R_star)^2, `[nband]`. |
-| `transmission_depth_r(vmr, vmr_h2, T_art, mmw_art, lnR0, vmr_he=None, cloud=None, wo_mols=None, lnM=0.0, deck=None, aerosol=None)` | The same depth, with the radius at `p_ref_bar` scaled by e^lnR0 at fixed GM, and GM scaled by e^lnM. With `wo_mols`, it returns `(depth, depth_wo)`, where `depth_wo [len(wo_mols), nband]` has one molecule left out per row. |
+| `transmission_depth_r(vmr, vmr_h2, T_art, mmw_art, lnR0, vmr_he=None, cloud=None, wo_mols=None, lnM=0.0, deck=None, aerosol=None)` | The same depth, with the radius at `p_ref_bar` scaled by e^lnR0 at fixed GM, and GM scaled by e^lnM (pass the same `lnM` to the chemistry: [method.md](method.md) "Parameter vector"). With `wo_mols`, it returns `(depth, depth_wo)`, where `depth_wo [len(wo_mols), nband]` has one molecule left out per row. |
 | `jit(fn)` | `jax.jit(fn)` with the k-tables passed as an argument ([architecture.md](architecture.md), section "State"). |
 | `nu_grid`, `nu_edges`, `wl_um` | Band centres in cm^-1 `[nband]`, band edges in cm^-1 `[nband + 1]`, band centres in um. A band value is a mean over its band. |
 | `p_art_bar` | RT layer pressures `[nlayer]`, bar, from top to bottom. |

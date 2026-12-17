@@ -9,7 +9,8 @@ acceptance tests at the bottom pin a plain jvp through the queue against the per
 
 The measured differences are printed (``pytest -s``). Cheap profile: nz=20, photochemistry off. Full tier
 (``VULCAN_FORWARD_RUN_FULL=1``): the gradient tests (minutes of compile and 16 GB per route) and the two
-convergence-scale comparisons that, calibrated on the development workstation, failed on the GitHub runner's CPU.
+convergence-scale comparisons that, calibrated on the development workstation, failed on the GitHub runner's CPU, and
+the mixed-mass solve with photochemistry on (4 min).
 """
 
 from __future__ import annotations
@@ -532,3 +533,50 @@ def test_warm_gradient_three_routes(chem_photo):
     _cmp("warm queue-vs-batch", queue, batch, n_dir)
     _cmp("warm queue-vs-solo", queue, solo, n_dir)
     _cmp("warm queuerev-vs-queue", rev, queue, n_dir)
+
+
+# lnM is the planet mass in the converged column. Solo at lnM = MASS_X against the model built with Mp e^MASS_X: the
+# two take the same steps (812 each), so they agree far inside the convergence scale: measured 3.2e-8 and 3.7e-8 on
+# two runs, HEAVY_MAX about a decade above. Batch and queue lanes against their solo solves: measured up to 8.7e-3,
+# under REL_MAX.
+MASS_X = 0.25
+MASS_THETAS = np.array([[0.3, 0.1, 0.5, 0.0, 40.0], [0.3, 0.1, 0.5, MASS_X, 40.0], [0.3, 0.1, 0.5, -0.1, 40.0]])
+HEAVY_MAX = 3.0e-7
+
+
+@FULL
+def test_a_mixed_mass_batch_and_queue_solve_the_heavier_planet_with_photochemistry():
+    """Photochemistry on: the column at lnM = x is the column of the planet built e^x heavier, and lanes of different
+    masses in one batch, or refilled on two queue lanes, agree with their solo solves at the convergence scale.
+
+    The mass moves the column by more than the batch bar, so the comparison is not vacuous.
+    """
+    chem = vulcan_chem.build_chem_model(PHOTO_PROFILE, chem_extras=("lnM",))
+    heavy = vulcan_chem.build_chem_model(
+        {**PHOTO_PROFILE, "cfg_overrides": {"Mp": float(chem.converged_y.__self__.setup.cfg.Mp) * np.exp(MASS_X)}}
+    )
+    th = jnp.asarray(MASS_THETAS)
+    solo = [chem.converged_y(t, return_conv_diag=True) for t in th]
+    y_h, cd_h = heavy.converged_y(jnp.asarray(np.delete(MASS_THETAS[1], 3)), return_conv_diag=True)
+    y_b, cd_b = chem.converged_y_batch(th, return_conv_diag=True)
+    y_q, cd_q = chem.converged_y_queue(th, 2, chunk=1)
+    certs = [cd.conv_normal for _y, cd in solo] + [cd_h.conv_normal, cd_b.conv_normal, cd_q.conv_normal]
+    assert all(bool(np.all(np.asarray(c))) for c in certs)
+
+    def rel(a, b):
+        a, b = np.asarray(a), np.asarray(b)
+        obs = b / b.sum(axis=1, keepdims=True) > MIX_FLOOR
+        return float((np.abs(a - b) / np.maximum(np.abs(b), 1e-300))[obs].max())
+
+    y_s = [np.asarray(y) for y, _cd in solo]
+    vs_heavy, spread = rel(y_s[1], y_h), rel(y_s[1], y_s[0])
+    lanes = [(rel(y_b[k], y_s[k]), rel(y_q[k], y_s[k])) for k in range(len(y_s))]
+    print(
+        f"[mass] solo lnM=x vs heavy build {vs_heavy:.3e} (steps {int(solo[1][1].accept_count)} and "
+        f"{int(cd_h.accept_count)}); lnM=x vs 0 {spread:.3e}; batch/queue vs solo "
+        + " ".join(f"{b:.2e}/{q:.2e}" for b, q in lanes),
+        flush=True,
+    )
+    assert vs_heavy < HEAVY_MAX
+    assert spread > REL_MAX
+    assert max(max(pair) for pair in lanes) < REL_MAX

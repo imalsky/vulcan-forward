@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from jax.typing import ArrayLike
 
 # Optional chemistry parameters beyond [lnZ, c_o, lnKzz], in their positional order.
-CHEM_EXTRAS = ("s_o",)
+CHEM_EXTRAS = ("s_o", "lnM")
 
 
 def _check_extras(extras: Iterable[str]) -> tuple[str, ...]:
@@ -52,6 +52,8 @@ class ChemParams(NamedTuple):
         The ``tp_eval`` hook's parameter block, or one uniform temperature offset, K, without a hook.
     s_o : float
         ln of the S/O multiple, on top of lnZ.
+    lnM : float
+        ln of the planet-mass multiple: the chemistry's reference gravity scales by e^lnM at the config's radius.
     """
 
     lnZ: float | Array = 0.0
@@ -59,6 +61,7 @@ class ChemParams(NamedTuple):
     lnKzz: float | Array = 0.0
     tp: tuple[float, ...] | Array = ()
     s_o: float | Array = 0.0
+    lnM: float | Array = 0.0
 
     def to_vector(self, extras: Iterable[str] = ()) -> Array:
         """Return the positional vector ``[lnZ, c_o, lnKzz, *extras, *tp]``.

@@ -51,24 +51,24 @@ def test_chem_params_named_api_matches_the_vector_form():
     assert float(q.tp[0]) == 25.0
 
     # a NamedTuple, so it is a JAX pytree and round-trips through to_vector
-    # (the optional entry is a leaf too, at its 0 default)
-    assert len(jax.tree_util.tree_leaves(ChemParams(1.0, 2.0, 3.0, (4.0,)))) == 5
+    # (the optional entries are leaves too, at their 0 defaults)
+    assert len(jax.tree_util.tree_leaves(ChemParams(1.0, 2.0, 3.0, (4.0,)))) == 6
     assert np.allclose(np.asarray(ChemParams(1.0, 2.0, 3.0, (4.0,)).to_vector()), [1.0, 2.0, 3.0, 4.0])
 
 
 def test_optional_chemistry_entries_follow_the_declared_layout():
-    """With ``extras`` the vector carries s_o between lnKzz and the T-P block.
+    """With ``extras`` the vector carries s_o, then lnM, between lnKzz and the T-P block.
 
-    Without it s_o reads 0 and the base layout holds. A repeated or unknown name is refused.
+    Without them both read 0 and the base layout holds. A repeated or unknown name is refused.
     """
-    theta = [0.5, -0.25, 1.5, 0.7, 1200.0, -1.0]
+    theta = [0.5, -0.25, 1.5, 0.7, -0.2, 1200.0, -1.0]
     p = params_from_vector(theta, n_tp_params=2, has_tp_eval=True, extras=CHEM_EXTRAS)
     assert (float(p.lnZ), float(p.c_o), float(p.lnKzz)) == (0.5, -0.25, 1.5)
-    assert float(p.s_o) == 0.7
+    assert (float(p.s_o), float(p.lnM)) == (0.7, -0.2)
     assert np.allclose(np.asarray(p.tp), [1200.0, -1.0])
     assert np.allclose(np.asarray(p.to_vector(CHEM_EXTRAS)), theta)
     r = params_from_vector([0.0, 0.0, 0.0, 25.0], n_tp_params=0, has_tp_eval=False)
-    assert (float(r.s_o), float(r.tp[0])) == (0.0, 25.0)
+    assert (float(r.s_o), float(r.lnM), float(r.tp[0])) == (0.0, 0.0, 25.0)
     with pytest.raises(ValueError, match="no repeats"):
         params_from_vector(theta, n_tp_params=2, has_tp_eval=True, extras=("s_o", "s_o"))
     with pytest.raises(ValueError, match="subset"):

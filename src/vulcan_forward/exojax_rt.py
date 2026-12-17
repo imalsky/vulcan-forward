@@ -214,9 +214,9 @@ class _Transmission:
 
         The radius at p_ref_bar is Rp_ref e^lnR0 and the gravity there g_ref e^(lnM - 2 lnR0), so lnR0 keeps GM
         unchanged and lnM scales it. lnR0 = 0 reproduces ``transmission_depth`` (bitwise eager; under jit the folded
-        gravity can move by one ulp). Both are RT-only: the chemistry's hydrostatic column is not re-solved. Holding g
-        instead would make the planet e^(2 lnR0) times heavier and keep every scale height at its lnR0 = 0 value, which
-        a retrieval would absorb in T and mu.
+        gravity can move by one ulp). lnR0 is RT-only: the chemistry's radius does not follow it; the caller passes the
+        same lnM to the chemistry (``ChemParams.lnM``). Holding g instead would make the planet e^(2 lnR0) times heavier
+        and keep every scale height at its lnR0 = 0 value, which a retrieval would absorb in T and mu.
 
         With ``wo_mols``, each row is bit-identical on the CPU to a separate call on the zeroed profile, reusing the
         shared fold prefix: (n-1)(n/2+2) overlap folds instead of (n+1)(n-1).

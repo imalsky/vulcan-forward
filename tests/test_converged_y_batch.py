@@ -67,10 +67,11 @@ def test_initial_column_carries_the_theta_elemental_ratios(runs):
 
 @pytest.fixture(scope="module")
 def chem_x():
-    """The model with the optional entry, [lnZ, c_o, lnKzz, s_o, T-offset].
+    """The model with every optional entry, [lnZ, c_o, lnKzz, s_o, lnM, T-offset].
 
-    No solve: the test below reads the built initial column.
+    No solve: the tests below read the built initial state.
     """
+    assert vulcan_chem.CHEM_EXTRAS == ("s_o", "lnM")
     return vulcan_chem.build_chem_model(PROFILE, chem_extras=vulcan_chem.CHEM_EXTRAS)
 
 
@@ -80,7 +81,7 @@ def test_sulfur_knob_moves_only_sulfur(chem_x):
     It holds from the cold seed and from a warm guess at another sulfur reference, with every repair factor positive.
     """
     lnZ, c_o, s_o = 0.3, 0.1, -0.8
-    th = jnp.asarray([lnZ, c_o, 0.0, s_o, 0.0])
+    th = jnp.asarray([lnZ, c_o, 0.0, s_o, 0.0, 0.0])
     audit = chem_x.audit_init(th)
     got, base = audit["ratios_to_H"], audit["baseline_ratios_to_H"]
     want = {"He": 1.0, "C": np.exp(lnZ + c_o), "S": np.exp(lnZ + s_o)}
@@ -91,6 +92,53 @@ def test_sulfur_knob_moves_only_sulfur(chem_x):
     warm = chem_x.audit_init(th, warm_y=jnp.asarray(chem_x.y0), lnZ_ref=0.0, c_o_ref=0.0, s_o_ref=0.4)
     assert warm["ratio_max_rel_err"] < 1e-9
     assert abs(warm["dln_SO_achieved"] - s_o) < 1e-10
+
+
+def _same_tree(a, b):
+    pairs = zip(jax.tree.leaves(a), jax.tree.leaves(b), strict=True)
+    return all(np.array_equal(np.asarray(x), np.asarray(y)) for x, y in pairs)
+
+
+def _assert_close_trees(a, b, rtol):
+    for x, y in zip(jax.tree.leaves(a), jax.tree.leaves(b), strict=True):
+        np.testing.assert_allclose(np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64), rtol=rtol)
+
+
+def test_lnm_scales_the_chemistry_gravity_as_a_heavier_planet(chem_x):
+    """The entry lnM is the planet mass in the chemistry: at lnM = x the start is that of the planet built e^x heavier.
+
+    At lnM = 0 the state is the model without the entry to rounding, not bitwise (a supplied zero is a jax scalar, which
+    moves the eager refresh scan by an ulp). A named lnM acts on a model built without the entry. The reference gravity
+    and the scale height at the reference layer move as e^(+-lnM). The runner's own refresh, on a lane built from the
+    carry as the in-loop refresh builds it, reproduces the start geometry exactly: a gravity that reached only the start
+    or only the carry would be pulled back at the first refresh.
+    """
+    from vulcan3 import atm_refresh
+
+    setup = chem_x.converged_y.__self__.setup
+    x, (lnZ, c_o, lnKzz, s_o, dT) = 0.25, (0.3, 0.1, 0.5, -0.2, 40.0)
+    plain = vulcan_chem.build_chem_model(PROFILE, chem_extras=("s_o",)).converged_y.__self__.setup
+    zero = setup.seeded_prep(jnp.asarray([lnZ, c_o, lnKzz, s_o, 0.0, dT]))
+    _assert_close_trees(zero, plain.seeded_prep(jnp.asarray([lnZ, c_o, lnKzz, s_o, dT])), rtol=1e-13)
+
+    init, atm = setup.seeded_prep(jnp.asarray([lnZ, c_o, lnKzz, s_o, x, dT]))
+    named = vulcan_chem.ChemParams(lnZ=lnZ, c_o=c_o, lnKzz=lnKzz, tp=(dT,), s_o=s_o, lnM=x)
+    _assert_close_trees(plain.seeded_prep(named), (init, atm), rtol=1e-13)
+    heavy = vulcan_chem.build_chem_model(
+        {**PROFILE, "cfg_overrides": {"Mp": float(setup.cfg.Mp) * np.exp(x)}}, chem_extras=("s_o",)
+    )
+    _assert_close_trees((init, atm), heavy.converged_y.__self__.setup.seeded_prep(named._replace(lnM=0.0)), rtol=1e-12)
+
+    ref = setup.refresh_static.pref_indx
+    np.testing.assert_allclose(init.pv.r_gs, setup.refresh_static.gs * np.exp(x), rtol=1e-15)
+    np.testing.assert_allclose(init.Hp[ref] / zero[0].Hp[ref], np.exp(-x), rtol=1e-14)
+
+    pv = init.pv
+    lane = setup.refresh_static._replace(
+        Tco=pv.r_Tco, pico=pv.r_pico, Dzz_top=pv.r_Dzz_top, gs=pv.r_gs, zco_pref=pv.r_zco_pref, Rp=pv.r_Rp
+    )
+    _mu, g, Hp, dz, *_ = atm_refresh.update_mu_dz_jax(init.ymix, lane)
+    assert _same_tree((g, Hp, dz), (init.g, init.Hp, init.dz))
 
 
 def test_lnkzz_scales_the_config_profile(runs):

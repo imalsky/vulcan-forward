@@ -36,10 +36,26 @@ key), and `r_star` must be the RT's `rstar_cm`.
 
 ### Parameter vector
 
-`ChemParams(lnZ, c_o, lnKzz, tp, s_o)` is the named form. `params_from_vector` and `ChemParams.to_vector` convert
+`ChemParams(lnZ, c_o, lnKzz, tp, s_o, lnM)` is the named form. `params_from_vector` and `ChemParams.to_vector` convert
 to and from the positional layout `[lnZ, c_o, lnKzz, *extras, *tp]`, where the extras are the `chem_extras` the model was
 built with (a subset of `CHEM_EXTRAS`; none by default). Without a `tp_eval` hook the tail is one entry, a
 uniform temperature offset in K. A warm continuation carries three references: `lnZ_ref`, `c_o_ref`, `s_o_ref`.
+
+`lnM` is the planet mass: the chemistry's gravity at the reference level, $g_s = G M_p / R_p^2$ from the vulcan3 config,
+becomes $g_s e^{\ln M}$ at the config's $R_p$. `_prep` gives the scaled $g_s$
+to the start geometry (vulcan3's `update_mu_dz_jax`, hence g, Hp, dz, the diffusion and the element-budget reference)
+and to the carry's `r_gs`, which the runner's in-loop refresh reads; with only one of the two the first refresh would
+put the column back at the config's mass. The temperature is not rebuilt: it is the build's profile or the `tp_eval`
+hook's. A warm start needs no mass reference, because the composition guess does not depend on gravity. With no mass
+given (`ChemParams`' Python default 0.0), `_prep` keeps the build's gravity as the Python float vulcan3 built: the same
+value as a jax scalar moves the eager refresh scan by an ulp.
+
+The RT takes the same multiple separately (`transmission_depth_r(..., lnM=)`), and the caller passes the same value to
+both, so both scale GM by $e^{\ln M}$. The radius anchors differ: the chemistry puts the config's $R_p$ and $g_s$ at the
+interface nearest 1 bar on a gas giant (vulcan3 `_transport_setup.py`, `_RP_REF_PRESSURE` and `pref_indx`), the RT puts
+$R_{\rm ref} e^{\ln R_0}$ and $g_{\rm ref} e^{\ln M - 2 \ln R_0}$ at `p_ref_bar` (`transmission_depth_r`, through
+`_anchor_to_grid_bottom`), and the chemistry radius does not follow `lnR0`. Equal `lnM` therefore gives equal GM, not
+equal $g(P)$; the size of that difference in a retrieval is unmeasured.
 
 ### Composition map
 
@@ -266,7 +282,7 @@ refused: an error when eager, a NaN flux under `jax.jit`.
 | `Hp_i`, `Hpi_i` | Scale height at cells and at interfaces |
 | `A0`, `A`, `B`, `Bs`, `E_np`, `Msys` | Column element totals and the matrices of the elemental repair |
 | `R0_*` | Baseline column ratios to H |
-| `lnR0`, `lnM` | ln of the radius and mass multiples, RT-only |
+| `lnR0`, `lnM` | ln of the radius multiple (RT-only) and of the mass multiple (RT, and the chemistry when the caller passes it) |
 | `Rp*` | Planet radius |
 
 ## References
