@@ -462,9 +462,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   actinic flux differs from the heavier build's by 6.3e-3; the certified column ends within
   1.3e-8 (727 steps each) and 2.05e-8 in an independent run [M, checks outside the test suite;
   the full-tier queue test above holds the same bound].
-- The start `top_flux` is the prescribed file value or zero, not an escape flux: vulcan3's Earth
-  and HD209 configs list `diff_esc` with `use_topflux` off, where escape does not act, and W39b
-  lists none [I: code]. Every leaf of the start carry and atmosphere at lnM = 0.25 agrees with
+- The start `top_flux` is the prescribed file value or zero, not an escape flux: no shipped
+  vulcan3 config lists `diff_esc` (a listed species would escape whether or not `use_topflux` is
+  on) [I: code]. Every leaf of the start carry and atmosphere at lnM = 0.25 agrees with
   the Mp e^0.25 build to 7.3e-16 (photolysis off); of the build-time statics only `phys0.gs`
   keeps M0, and `mol_diff` does not read it [M]. Not rebuilt per lnM: the T-P (the build's or
   the `tp_eval` hook's), the Kzz profile and the build's `chem.dz`.
