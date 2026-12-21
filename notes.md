@@ -711,7 +711,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   solve from equilibrium 26/29, 27/29 and 24/28, in a median 1117 against 1190 accepted steps at 1.20 [M]. Where both
   certify, 67 of 75 pairs agree within 0.1 dex (most within 0.03 dex, 0.1 ppm in the binned spectrum) over species
   above 1e-8 between 1e-5 and 1 bar; at 1.20 it is 21 of 23 [M]. The pairs that differ are start dependence of the
-  certificate, not of this step: on the HD 209458b draw at 16 times solar metallicity the fixed-O rescale, where it
+  certificate, not of this step: on the HD 209458b draw at 158 times solar metallicity the fixed-O rescale, where it
   still starts, lands 7 to 39 ppm from the cold column and the CH4 step 20 to 39 ppm, the columns differing above
   0.1 mbar (a CH4-rich top against a photolysed one), all certified on the slope branch at 2e6 to 3e6 s [M]. Scaling
   CH4 alone by one column factor was also tried on that draw and agrees no better (3.8 dex at 0.95) [M]. The cold
