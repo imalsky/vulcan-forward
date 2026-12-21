@@ -64,6 +64,8 @@ $Z e^{s_o}$. A cold solve starts from the network's Gibbs equilibrium at the pro
 a converged column with only the composition increments applied through masks. Either way the guess goes through the
 repair: renormalize to $\sum_i n_i = M$ per layer, solve the linear system for one common factor per element's adjuster
 species (He; H2O; CO and CH4; N2; H2S and CS2), and repeat. The residual is about $10^{-15}$ relative; `audit_init` measures it.
+N rides on $Z$, so N/O stays at the baseline: a free N would add a parameter that NH3 and HCN, weak on hot planets,
+barely constrain (a decision of vulcan-retrieval's maintainer; VULCAN 2 sets each element's ratio separately).
 
 ### Fixed-O C/O guess
 

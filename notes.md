@@ -759,6 +759,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   transmission Tirr row corr 0.998 -> 0.981 against a 0.99 gate) [M]. The consumer
   escalates per column via `cfg_overrides` and records it; vulcan-retrieval sets both keys to 1
   (each survey planet's `data/survey/<planet>/<planet>_survey.yaml`, `data/w39b_smc_retrieval/W39b_test1.yaml`). So "all derivatives are validated" is not a claim this repo can make.
+- At cadence 1 the actinic-flux term of the certificate (`aflux_change < flux_cri`, 0.1, as VULCAN 2) compares
+  consecutive steps rather than updates 5 or 100 steps apart, so the same threshold is a looser test. It stays (the
+  maintainer decided): the cadence has the measured reason above, a tighter gate would mainly add steps, and the
+  other certificate terms are unchanged. Whether it certifies a column VULCAN 2's cadence would not is not measured.
 
 ## Test tiers and CI
 
