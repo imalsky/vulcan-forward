@@ -108,7 +108,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   `vulcan3.validate_overrides` returns the overrides with 0/1 flags as bools (and refuses other non-bool flags); the
   build applies that copy, so `use_solar: 1` means on, as in a config file; the profile's `use_photo` goes through the
   same call, so the string "False" is refused, not read as true. The cold seed takes the run's config (`use_photo`,
-  `sequestered_frac`), not vulcan3's process default.
+  `sequestered_frac`), not vulcan3's process default. Its ratios are gas-phase (the targets scale the already
+  sequestered baseline column), so `_eq_seed` divides out the factor vulcan3's `element_vector` applies, or a sequestered
+  element would enter the seed at (1 - f)^2 of its target (`test_the_cold_seed_takes_its_ratios_as_gas_phase`).
 - One planet: `G Mp` of the vulcan3 config (after overrides) and `gs_cgs rp_cm^2` of the profile must agree to
   `constants.GM_MATCH_RTOL`, 2 % (the maintainer decided). The shipped WASP-39 b pair agrees to 3e-6 [M]. A retrieval
   that samples the RT mass is checked at its base values only.
@@ -470,8 +472,9 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   the `tp_eval` hook's), the Kzz profile and the build's `chem.dz`.
 - Radius anchors: the chemistry holds the config's Rp at the interface nearest 1 bar on a gas
   giant (1.26 bar at nz 20 [M]) and does not follow lnR0; the RT holds Rp_ref e^lnR0 at
-  `p_ref_bar`. One lnM gives both the same GM, not the same g(P); the size of that in a
-  retrieval is unmeasured.
+  `p_ref_bar`. One lnM gives both the same GM, not the same g(P); in a retrieval the data pin
+  lnR0 to a few percent, so the gap is under 0.1 sigma of lnKzz (vulcan-retrieval notes "Physics
+  assumptions and limitations").
 
 ## Emission solver and gravity
 
@@ -755,7 +758,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   cadence 5 and fail at cadence 1 (emission warm AD row corr 0.9976 -> 0.558;
   transmission Tirr row corr 0.998 -> 0.981 against a 0.99 gate) [M]. The consumer
   escalates per column via `cfg_overrides` and records it; vulcan-retrieval sets both keys to 1
-  (`runs/survey/survey_base.yaml`, `runs/w39b_smc_retrieval/wasp39_test1.yaml`). So "all derivatives are validated" is not a claim this repo can make.
+  (each survey planet's `data/survey/<planet>/<planet>_survey.yaml`, `data/w39b_smc_retrieval/W39b_test1.yaml`). So "all derivatives are validated" is not a claim this repo can make.
 
 ## Test tiers and CI
 

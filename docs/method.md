@@ -55,7 +55,7 @@ both, so both scale GM by $e^{\ln M}$. The radius anchors differ: the chemistry 
 interface nearest 1 bar on a gas giant (vulcan3 `_transport_setup.py`, `_RP_REF_PRESSURE` and `pref_indx`), the RT puts
 $R_{\rm ref} e^{\ln R_0}$ and $g_{\rm ref} e^{\ln M - 2 \ln R_0}$ at `p_ref_bar` (`transmission_depth_r`, through
 `_anchor_to_grid_bottom`), and the chemistry radius does not follow `lnR0`. Equal `lnM` therefore gives equal GM, not
-equal $g(P)$; the size of that difference in a retrieval is unmeasured.
+equal $g(P)$; the gravity ratio is $e^{-2 \ln R_0}$.
 
 ### Composition map
 
