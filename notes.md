@@ -8,7 +8,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.40.0 on `main`, unreleased: the chemistry takes the planet mass as the optional entry `lnM`, so
+- Version 0.41.0 on `main`, unreleased: a warm carbon increase goes in as CH4, so a warm start no longer fails near C/O = 1
+  ("Cold start, abundance map, carbon repair"); 0.40.0: the chemistry takes the planet mass as the optional entry `lnM`, so
   `CHEM_EXTRAS` is `("s_o", "lnM")` ("Geometry and anchors"); 0.39.0 added `build_rt_model(...).jit`, which jits a
   consumer's function with the k-tables as an argument ("Library and data contract"). The last tag is `v0.34.0`
   (`f0748ae`, on TestPyPI); later versions sit on
@@ -699,8 +700,28 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   better) [M]. Every negative point sat where stage 1 already exhausted `count_max`, so
   the fix rescued no draw there. A network that carries an element with none of its repair species is refused at the
   build.
-- `co_bz_margin(y)` is the fixed-O seed map's positivity margin; the planner gates its AD
-  dlnCO on it.
+- `co_bz_margin(y)` is ln(1 + O^O / O^C) of a column, the step at which scaling its carbon carriers would use up its
+  O-only carriers; the planner gates its AD dlnCO on it. The warm guess does not depend on it (next entry).
+- A carbon increase goes in as CH4 (0.41.0, the maintainer decided; docs/method.md "Warm C/O guess"), so the warm guess
+  is non-negative at any C/O; a decrease keeps the fixed-O rescale. A network without CH4 is refused at the build. Before, an increase scaled the carbon carriers and
+  took the oxygen from the O-only carriers, which is no state once the step passes `co_bz_margin`: from a certified
+  solar-C/O column that start failed on 14 of 29 rows at C/O 1.05 and 19 of 28 at 1.20, and the CH4 step on none of 86
+  (0.95, 1.05, 1.20; 24 prior draws each of HD 209458b and WASP-107b) [M, vulcan-retrieval `scratch/co_wide/`]. From
+  the solar-C/O column the CH4 step certifies 28/29, 27/29 and 26/28 rows at 0.95, 1.05 and 1.20, a one-stage cold
+  solve from equilibrium 26/29, 27/29 and 24/28, in a median 1117 against 1190 accepted steps at 1.20 [M]. Where both
+  certify, 67 of 75 pairs agree within 0.1 dex (most within 0.03 dex, 0.1 ppm in the binned spectrum) over species
+  above 1e-8 between 1e-5 and 1 bar; at 1.20 it is 21 of 23 [M]. The pairs that differ are start dependence of the
+  certificate, not of this step: on the HD 209458b draw at 16 times solar metallicity the fixed-O rescale, where it
+  still starts, lands 7 to 39 ppm from the cold column and the CH4 step 20 to 39 ppm, the columns differing above
+  0.1 mbar (a CH4-rich top against a photolysed one), all certified on the slope branch at 2e6 to 3e6 s [M]. Scaling
+  CH4 alone by one column factor was also tried on that draw and agrees no better (3.8 dex at 0.95) [M]. The cold
+  start itself is valid at any C/O: equilibrium at the draw's own ratios, repair factor 1.0000 and ratio error 2e-15
+  at C/O 0.1 to 1.5 on WASP-39b [M]. The repair after the guess can still refuse a start: between certified columns
+  at C/O 0.1 to 1.5 (same draw and across draws, HD 209458b and WASP-107b) 2004 of 2010 starts are physical, the six
+  refusals all on HD 209458b towards C/O 1.2 or 1.5 [M]. The repaired ratios are exact to 3e-14 after a carbon
+  increase alone; three repair passes leave up to 5e-7 after a carbon decrease and up to 3e-5 after a step of more
+  than 3 in lnZ between draws (334 starts audited) [M]: the per-layer renormalisation moves the ratios the linear
+  solve just fixed, and nothing gates the residual (`audit_init` reports it).
 - The corrected composition shift (0.37.0, the maintainer decided): one C/O compensation factor for the column instead
   of one per layer, carbon carriers holding sulfur left out of the carbon knob, a sulfur increase added as H2S, and
   sulfur repaired on (H2S, CS2). Over 2000 retrieval draws per column on four survey planets the stage-2 start failures
@@ -714,7 +735,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - `s_o`, ln of the S/O multiple, is an optional entry of the positional layout
   (`CHEM_EXTRAS`; `build_chem_model(chem_extras=...)`, `params_from_vector(extras=...)`):
   sulfur's target ratio scales by e^(lnZ + s_o) while O and N keep e^lnZ, the warm guess
-  scales the S-bearing species by the s_o increment and the projection repairs the oxygen
+  scales the S-bearing species down by a negative s_o increment and adds a positive one as H2S, and the projection repairs the oxygen
   they carry (SO, SO2, OCS, HSO) through H2O; a continuation carries `s_o_ref` beside
   `lnZ_ref` / `c_o_ref`. Without the entry every layout and consumer is unchanged (the
   planner's `ChemParams` has s_o = 0). Gate: `tests/test_converged_y_batch.py`, the
@@ -827,7 +848,7 @@ per-theta re-anchoring stay; the other items stay live as model choices.
   provenance for them beyond "Provenance audit" [M: `git log`].
 - The photolysis-cadence switch threshold stays at VULCAN3's derived 1.0 when a profile
   overrides `yconv_min`: only the refresh timing moves, the certificate does not.
-- The warm C/O guess is the fixed-O map only: `co_mode` and its unused `proxy` mode are removed (no test, spec or
+- The warm C/O guess is the one in docs/method.md "Warm C/O guess" only: `co_mode` and its unused `proxy` mode are removed (no test, spec or
   consumer set `proxy`); a profile that still names `co_mode` is refused as an unknown key.
 - `transmission_depth`, `emission_flux` and `tau_bottom` have no production caller (grep
   of vulcan-retrieval/src and vulcan-jwst-tool/src).

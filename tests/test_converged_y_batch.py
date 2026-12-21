@@ -372,10 +372,10 @@ def test_a_start_column_that_is_not_physical_is_refused(runs):
     assert np.all(np.isnan(np.asarray(y)))
 
 
-def test_the_composition_shift_compensates_c_o_over_the_column_and_moves_no_carbon_with_sulfur(runs):
-    """The C/O step keeps the column's oxygen with one factor on the O carriers that hold no C or S, so it stays
-    physical up to the column's margin even where single layers hold too few of them, and moves no sulfur; a sulfur
-    increase adds H2S, so no carbon moves with it.
+def test_the_composition_shift_keeps_oxygen_and_moves_no_carbon_with_sulfur(runs):
+    """A carbon increase goes in as CH4, so it moves no oxygen and stays positive past the column's oxygen margin; a
+    carbon decrease keeps the column's oxygen with one factor on the O carriers that hold no C or S; neither moves
+    sulfur. A sulfur increase adds H2S, so no carbon moves with it.
     """
     chem, y_b = runs[0], runs[1]
     elem = chem.converged_y.__self__.setup.elem
@@ -384,23 +384,42 @@ def test_the_composition_shift_compensates_c_o_over_the_column_and_moves_no_carb
     compo = np.asarray(chem.compo_array)
     n_o, n_c, n_s = (compo[:, constants.ATOM_COLS[e]] for e in ("O", "C", "S"))
     c_mask, oo_mask = (n_c > 0) & (n_s == 0), (n_o > 0) & (n_c == 0) & (n_s == 0)
-    y[-1, oo_mask] *= 0.02  # a top layer short of compensating carriers, as photolysis leaves it
-    layer_margin = min(vulcan_chem.bz_margin(y[z : z + 1], n_o, c_mask, oo_mask) for z in range(y.shape[0]))
-    col_margin = chem.co_bz_margin(y)
-    assert layer_margin < col_margin - 0.1  # a per-layer factor would turn the worst layer negative below
-    step = layer_margin + 0.5 * (col_margin - layer_margin)
+    y[-1, oo_mask] *= 0.02  # a top layer short of O-only carriers, as photolysis leaves it
+    step = (
+        chem.co_bz_margin(y) + 0.5
+    )  # past the margin a scaled carbon carrier set would need more oxygen than there is
     g = np.asarray(elem.guess(lnZ, c_o + step, s_o, jnp.asarray(y), lnZ, c_o, s_o))
     assert g.min() >= 0.0
+    np.testing.assert_array_equal(g @ n_o, y @ n_o)  # layer by layer
+    np.testing.assert_array_equal(g @ n_s, y @ n_s)
+    np.testing.assert_allclose(g @ (n_c * c_mask), np.exp(step) * (y @ (n_c * c_mask)), rtol=1e-12)
+    np.testing.assert_array_equal(np.delete(g, chem.sidx["CH4"], axis=1), np.delete(y, chem.sidx["CH4"], axis=1))
+    g = np.asarray(elem.guess(lnZ, c_o - 1.0, s_o, jnp.asarray(y), lnZ, c_o, s_o))
+    assert g.min() >= 0.0
     np.testing.assert_allclose((g @ n_o).sum(), (y @ n_o).sum(), rtol=1e-12)  # the column total, unweighted
+    np.testing.assert_allclose(g @ (n_c * c_mask), np.exp(-1.0) * (y @ (n_c * c_mask)), rtol=1e-12)
     np.testing.assert_array_equal(g @ n_s, y @ n_s)  # SO and SO2 do not compensate, so no sulfur moves
+    # The tangent in c_o: at a zero step it is the decrease branch's (the carriers scale), above it the CH4 branch's.
+    co_col, not_ch4 = chem.sidx["CO"], np.arange(y.shape[1]) != chem.sidx["CH4"]
+    for c_at, scaled in ((c_o, True), (c_o + 0.1, False)):
+        _, t = jax.jvp(
+            lambda c: elem.guess(lnZ, c, s_o, jnp.asarray(y), lnZ, c_o, s_o), (jnp.float64(c_at),), (jnp.float64(1.0),)
+        )
+        t = np.asarray(t)
+        if scaled:
+            np.testing.assert_allclose(t[:, co_col], y[:, co_col], rtol=1e-12)
+        else:
+            assert not t[:, not_ch4].any()
+            np.testing.assert_allclose(t[:, chem.sidx["CH4"]], np.exp(0.1) * (y @ (n_c * c_mask)), rtol=1e-12)
     g = np.asarray(elem.guess(lnZ, c_o, s_o + np.log(3.0), jnp.asarray(y), lnZ, c_o, s_o))
     np.testing.assert_allclose(g @ n_c, y @ n_c, rtol=1e-12)
     np.testing.assert_allclose(g @ n_s, 3.0 * (y @ n_s), rtol=1e-12)
 
 
 def test_the_start_check_without_a_solve_is_the_solves_own(runs):
-    """``warm_start_ok`` says, with no solve, which warm starts the solve refuses: a negative density, and a C/O above
-    what the column's oxygen can compensate.
+    """``warm_start_ok`` says, with no solve, which warm starts the solve refuses: a negative density. A C/O above 1,
+    past this column's oxygen margin, is a physical start with exact ratios here; the repair can still refuse one
+    from a column short of H2O, which the first assertion's guard covers.
     """
     chem, y_b = runs[0], runs[1]
     th = jnp.asarray(THETAS[1])
@@ -408,13 +427,15 @@ def test_the_start_check_without_a_solve_is_the_solves_own(runs):
     ok = jax.jit(jax.vmap(chem.warm_start_ok, in_axes=(None, 0)))
     bad = good.at[3, chem.sidx["H2O"]].set(-1.0e5)
     assert np.asarray(ok(th, jnp.stack([good, bad]))).tolist() == [True, False]
-    # Past the column's positivity margin the fixed-O map turns an O-only carrier negative.
-    high_co = th.at[1].set(float(chem.co_bz_margin(np.asarray(good))) + 0.5)
-    assert not bool(chem.warm_start_ok(high_co, good))
+    high_co = th.at[1].set(max(float(chem.co_bz_margin(np.asarray(good))) + 0.5, float(np.log(1.2 / 0.549))))
+    ref = {"lnZ_ref": float(th[0]), "c_o_ref": float(th[1])}  # the column's own composition
+    for theta in (high_co, th.at[1].set(-0.5)):
+        assert bool(chem.warm_start_ok(theta, good, **ref))
+        audit = chem.audit_init(theta, warm_y=good, **ref)
+        assert audit["ratio_max_rel_err"] < 1e-9
+        assert audit["min_repair_factor"] > 0.0
     with pytest.raises(ValueError, match="start column is not physical"):
-        chem.audit_init(high_co, warm_y=good)
-    assert bool(chem.warm_start_ok(th.at[1].set(-0.5), good))
-    chem.audit_init(th.at[1].set(-0.5), warm_y=good)
+        chem.audit_init(th, warm_y=bad)
     # A column of another shape is refused as the solve refuses it: one row would broadcast over every layer.
     for wrong in (good[0], good[:1], good[:-1], good[:, :-1]):
         with pytest.raises(ValueError, match="warm_y has shape"):

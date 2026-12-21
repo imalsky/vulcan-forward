@@ -1,4 +1,4 @@
-"""The fixed-O C/O seed map's positivity margin, and the ChemParams layout.
+"""The column's oxygen margin, and the ChemParams layout.
 
 One invariant: the margin is the column's ln(1 + O_only/O_in_C) over unweighted layer sums, exactly 0 once the column
 holds no O-only carrier, NaN (refused by ``not m > x``) once it holds no oxygen at all. The engine evaluates it on the

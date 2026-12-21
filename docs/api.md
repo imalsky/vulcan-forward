@@ -51,7 +51,7 @@ The chemistry model holds:
 | `warm_start_ok(theta, warm_y, lnZ_ref=0.0, c_o_ref=0.0, s_o_ref=0.0)` | Scalar bool: whether a solve from `warm_y` has a physical start. It runs no solve, and it works under jit and vmap. |
 | `prep_pv(theta)` | The start state's `ProfileVars`, without a solve. For tests and diagnostics. |
 | `co_bz_bound` | `co_bz_margin(y0)`: the C/O margin of the build's column. |
-| `co_bz_margin(y)` | ln(1 + O^O / O^C) on the column `y`: the largest `c_o` step the fixed-O guess allows ([method.md](method.md), section "Fixed-O C/O guess"). |
+| `co_bz_margin(y)` | ln(1 + O^O / O^C) on the column `y`: the `c_o` step at which its sulfur-free carbon carriers would hold all the oxygen of its O-only carriers. No solve depends on it ([method.md](method.md), section "Warm C/O guess"). |
 | `y0` | The build's column `[nz, ni]`, cm^-3. |
 | `T_base`, `p_bar`, `dz` | The baseline temperature `[nz]` in K, the pressure `[nz]` in bar, the build's layer thickness `[nz]` in cm (at the config's mass: a solve at `lnM` != 0 builds its own). |
 | `sidx`, `species_masses`, `compo_array`, `atom_list` | Species name to column index; molar mass per species `[ni]` in g/mol; atoms per species `[ni, n_atoms]`; the element of each `compo_array` column (all of vulcan3's composition table, not only the network's). |

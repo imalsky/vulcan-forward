@@ -67,15 +67,24 @@ species (He; H2O; CO and CH4; N2; H2S and CS2), and repeat. The residual is abou
 N rides on $Z$, so N/O stays at the baseline: a free N would add a parameter that NH3 and HCN, weak on hot planets,
 barely constrain (a decision of vulcan-retrieval's maintainer; VULCAN 2 sets each element's ratio separately).
 
-### Fixed-O C/O guess
+### Warm C/O guess
 
-A warm guess scales every carbon carrier that holds no sulfur by $e^c$ and the oxygen carriers that hold no carbon
-and no sulfur (H2O, OH, O, NO, ...) by one factor for the column, $b = 1 + (1 - e^c) O^C / O^O$, with $O^C$ and $O^O$ the oxygen in each group summed over layers without a
-thickness weight, the convention of the repair's totals. This keeps the column's O total; $b > 0$ only while
-$c < \ln(1 + O^O / O^C)$, which `co_bz_bound` and `co_bz_margin` report. One factor per layer would go negative in
-upper layers that photolysis leaves short of these carriers, where the column could compensate. Sulfur carriers move
-with neither group (CS2 and OCS do not move with $c$, SO and SO2 do not compensate), so the C/O step never moves
-sulfur, and a lower S/O leaves both sums and the margin unchanged. A higher S/O adds each
+A warm guess moves carbon by the sign of the step $c$. A lower C/O scales every carbon carrier that holds no sulfur by
+$e^c$ and gives the oxygen they release to the oxygen carriers that hold no carbon and no sulfur (H2O, OH, O, NO, ...)
+through one factor for the column, $b = 1 + (1 - e^c) O^C / O^O \ge 1$, with $O^C$ and $O^O$ the oxygen in each group
+summed over layers without a thickness weight, the convention of the repair's totals. A higher C/O adds each layer's
+carbon increment, $(e^c - 1)$ times the carbon in those carriers, as CH4 (the network must hold CH4; the build
+refuses one that does not): no oxygen moves, so the guess is non-negative at any C/O, above 1 included, and each
+layer's carbon in those carriers rises by the same factor. The repair that follows can still give no physical
+column, from a column short of H2O for one, and the start is then refused as any other (`warm_start_ok`). Scaling the carriers on the way up instead
+needs $b > 0$, which fails once $c \ge \ln(1 + O^O / O^C)$, near C/O = 1 on a hot column; `co_bz_bound` and
+`co_bz_margin` still report that number, as a measure of how close a column is to carbon-rich. The solve then relaxes
+the added CH4 to the column's own carriers. The chemistry is gas-phase: it holds no graphite, which at C/O above 1
+would take carbon out of the gas on cooler columns (Tsai et al. 2017, ApJS 228, 20; Moses et al. 2013, ApJ 763, 25), so a
+C/O above 1 is the gas's.
+
+Sulfur carriers move with neither group (CS2 and OCS do not move with $c$, SO and SO2 take no oxygen), so the C/O step
+never moves sulfur. A higher S/O adds each
 layer's sulfur increment as H2S, so no carbon or oxygen moves with sulfur; a lower one scales every sulfur carrier
 down. The repair then fixes each element on its group, sulfur on H2S and CS2 (on cold columns CS2 can hold most of
 the sulfur).

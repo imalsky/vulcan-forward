@@ -68,11 +68,11 @@ def _assert_composition_tables(composition: ModuleType) -> None:
 
 
 def bz_margin(y: ArrayLike, n_o: ArrayLike, carbon_mask: ArrayLike, o_only_mask: ArrayLike) -> float:
-    """Return the positivity margin of the fixed-O C/O map on a column.
+    """Return ln(1 + OO/OC) on a column: the C/O increase at which its carbon carriers would hold all its oxygen.
 
-    The map scales the carbon carriers by e^c and compensates the oxygen they carry by scaling the O carriers that hold
-    no carbon and no sulfur by b = 1 + (1 - e^c) OC / OO, with OC and OO layer sums with no dz weight (the convention
-    of the repair's column totals), so with OO > 0, b > 0 iff c < ln(1 + OO/OC).
+    OC is the oxygen in the carbon carriers and OO the oxygen in the O carriers that hold no carbon and no sulfur, both
+    layer sums with no dz weight (the convention of the repair's column totals). A consumer uses it to tell how close a
+    column is to carbon-rich; the warm guess does not depend on it, because a carbon increase goes in as CH4.
 
     Parameters
     ----------
@@ -81,9 +81,9 @@ def bz_margin(y: ArrayLike, n_o: ArrayLike, carbon_mask: ArrayLike, o_only_mask:
     n_o : array-like [ni]
         O atoms per species.
     carbon_mask : array-like [ni]
-        The carbon carriers the map scales.
+        The carbon carriers.
     o_only_mask : array-like [ni]
-        The compensating O carriers.
+        The O carriers that hold no carbon and no sulfur.
 
     Returns
     -------
@@ -119,17 +119,20 @@ def _build_elemental(compo: np.ndarray, sidx: dict[str, int], y0_np: np.ndarray,
     metal_mask = jnp.asarray((compo[:, metal_cols].sum(axis=1) > 0).astype(np.float64))
     n_o, n_c, n_s = (np.asarray(compo[:, constants.ATOM_COLS[e]], dtype=np.float64) for e in ("O", "C", "S"))
     sulfur_mask = jnp.asarray((n_s > 0).astype(np.float64))
-    # The O carriers with no C and no S compensate the oxygen held by the carbon carriers the C/O knob moves; leaving
-    # out SO and SO2 keeps the C/O step off sulfur and the margin exact under a lower S/O.
+    # The carbon knob moves the C carriers that hold no S, and a decrease gives the oxygen they release to the O
+    # carriers that hold no C and no S, so the C/O step never moves sulfur (CS2 can hold most of it).
     nO_per_species = jnp.asarray(n_o)
     o_only_mask = jnp.asarray(((n_o > 0) & (n_c == 0) & (n_s == 0)).astype(np.float64))
-    # The carbon knob moves the C carriers that hold no S, so it never moves sulfur (CS2 can hold most of it).
     c_no_s_mask = jnp.asarray(((n_c > 0) & (n_s == 0)).astype(np.float64))
     n_s_per_species = jnp.asarray(n_s)
     has_sulfur = bool(n_s.sum() > 0)
     if has_sulfur and "H2S" not in sidx:
         raise ValueError("the network carries sulfur but no H2S, which takes a sulfur increase: use a network with H2S")
     h2s_unit = jnp.zeros(ni, dtype=jnp.float64).at[sidx["H2S"]].set(1.0) if has_sulfur else None
+    if "CH4" not in sidx:
+        raise ValueError("the network has no CH4, which takes a carbon increase: use a network with CH4")
+    ch4_unit = jnp.zeros(ni, dtype=jnp.float64).at[sidx["CH4"]].set(1.0)
+    n_c_no_s = jnp.asarray(n_c) * c_no_s_mask
     present = [(e, sps) for e, sps in constants.ELEMENTAL_REPAIR if compo[:, constants.ATOM_COLS[e]].sum() > 0]
     unrepaired = [e for e, sps in present if not any(sp in sidx for sp in sps)]
     if unrepaired:
@@ -223,22 +226,22 @@ def _build_elemental(compo: np.ndarray, sidx: dict[str, int], y0_np: np.ndarray,
     ) -> Array:
         """Return the mask-scaled guess from a converged column, applying only the composition increments.
 
-        A large perturbation is reached by small steps from a nearby converged state. A lower S/O scales the S-bearing
-        species; a higher one adds each layer's sulfur increment as H2S, so no carbon moves with the sulfur. The
-        projection repairs the oxygen and hydrogen they carry.
+        A lower S/O scales the S-bearing species; a higher one adds each layer's sulfur increment as H2S, so no carbon
+        moves with it. A lower C/O scales the carbon carriers and gives their oxygen to the O-only carriers; a higher
+        one adds each layer's carbon increment as CH4, so no oxygen moves and the guess is non-negative at any C/O.
         """
-        c_o_inc = c_o - c_o_ref
+        # A where, not a minimum: at a zero increment the whole tangent goes through the decrease branch.
+        c_o_up = jnp.where(c_o - c_o_ref > 0.0, c_o - c_o_ref, 0.0)
+        c_o_inc = jnp.where(c_o - c_o_ref > 0.0, 0.0, c_o - c_o_ref)
         s_o_inc = s_o - s_o_ref
         base = warm_y * jnp.exp(jnp.minimum(s_o_inc, 0.0) * sulfur_mask)[None, :]
-        # One b for the column (see bz_margin) keeps the column O total, which is what the repair enforces. A per-layer
-        # b goes negative in top layers that hold almost no O-only carriers, though the column could compensate.
+        # One b for the column keeps its O total (b >= 1); the guard keeps 0/0 out of a column with no O-only carrier.
         o_in_c = (base * (nO_per_species * c_no_s_mask)[None, :]).sum()
         o_free = (base * (nO_per_species * o_only_mask)[None, :]).sum()
-        # A column with no compensating carrier has nothing for b to scale; the guard keeps 0/0 out of the zeros.
         b = 1.0 + (1.0 - jnp.exp(c_o_inc)) * o_in_c / jnp.where(o_free > 0.0, o_free, 1.0)
-        cofac = jnp.where(c_no_s_mask[None, :] > 0, jnp.exp(c_o_inc), 1.0)  # (1, ni)
-        cofac = jnp.where(o_only_mask[None, :] > 0, b, cofac)  # (1, ni)
+        cofac = jnp.where(o_only_mask[None, :] > 0, b, jnp.where(c_no_s_mask[None, :] > 0, jnp.exp(c_o_inc), 1.0))
         y = base * cofac
+        y = y + ((y * n_c_no_s[None, :]).sum(axis=1) * jnp.expm1(c_o_up))[:, None] * ch4_unit[None, :]
         if h2s_unit is not None:
             s_layer = (y * n_s_per_species[None, :]).sum(axis=1)
             y = y + (s_layer * jnp.expm1(jnp.maximum(s_o_inc, 0.0)))[:, None] * h2s_unit[None, :]
