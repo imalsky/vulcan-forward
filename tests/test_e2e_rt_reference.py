@@ -119,7 +119,7 @@ def _assert_stats(r, meta, label):
 
 
 def test_the_profile_pressure_bounds_reach_the_grid():
-    """``art_ptop_bar`` reaches the grid through the profile, and a bottom below the k-table ceiling is refused.
+    """``art_ptop_bar`` reaches the grid through the profile, and a bottom deeper than the k-tables reach is refused.
 
     The deep clamp would be under-broadened.
     """
@@ -139,7 +139,7 @@ def test_the_profile_pressure_bounds_reach_the_grid():
     assert float(a.art_ptop_bar) == 1.0e-6
     assert float(b.art_ptop_bar) == 1.0e-8
     assert float(np.min(a.p_art_bar)) > float(np.min(b.p_art_bar))
-    with pytest.raises(ValueError, match="k-table pressure ceiling"):
+    with pytest.raises(ValueError, match="deeper than the k-tables' highest pressure"):
         exojax_rt.build_rt_model({**base, "art_ptop_bar": 1.0e-6, "art_pbtm_bar": 3.0e2})
 
 

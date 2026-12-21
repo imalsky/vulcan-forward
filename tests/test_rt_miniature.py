@@ -263,7 +263,7 @@ def test_the_eclipse_photosphere_accounts_for_the_whole_eclipse_flux(models):
     ("over", "match"),
     [
         ({"art_ptop_bar": 1.0, "art_pbtm_bar": 0.1}, "need 0 < top < bottom"),
-        ({"art_pbtm_bar": 3.0e2}, "k-table pressure ceiling"),
+        ({"art_pbtm_bar": 3.0e2}, "deeper than the k-tables' highest pressure"),
         ({"p_ref_bar": 100.0}, "p_ref_bar"),
         ({"not_a_key": 1}, "not_a_key"),
         # Either band reads the same miniature tables, so only the band check can refuse it.

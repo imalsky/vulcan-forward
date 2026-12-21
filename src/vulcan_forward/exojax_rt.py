@@ -334,10 +334,10 @@ def build_rt_model(profile: Profile) -> SimpleNamespace:
     p_ceiling = float(np.asarray(ckd_pack.p_grid)[-1])
     if pbtm > p_ceiling:
         raise ValueError(
-            f"art_pbtm_bar={pbtm:g} bar is below the k-table pressure ceiling "
-            f"({p_ceiling:g} bar). Layers deeper than the ceiling reuse its "
-            "entry, which is under-broadened and therefore under-opaque. Raise "
-            "the column bottom or install tables that reach deeper."
+            f"art_pbtm_bar={pbtm:g} bar is deeper than the k-tables' highest pressure "
+            f"({p_ceiling:g} bar). Layers deeper than that reuse its "
+            "entry, which is under-broadened and therefore under-opaque. Set "
+            f"art_pbtm_bar <= {p_ceiling:g} or install tables that reach deeper."
         )
     integration = str(profile.get("rt_integration", "simpson"))
     if integration not in ("simpson", "trapezoid"):
