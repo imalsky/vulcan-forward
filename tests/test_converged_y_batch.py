@@ -291,6 +291,26 @@ def test_the_cold_seed_reads_the_run_config():
     np.testing.assert_allclose(o_to_h[0.5] / o_to_h[0.0], 0.5, rtol=1e-6)
 
 
+def test_the_cold_seed_takes_its_ratios_as_gas_phase():
+    """The targets come from the sequestered baseline column, so the seed must not remove ``sequestered_frac`` again."""
+    from types import SimpleNamespace
+
+    from vulcan3 import composition
+    from vulcan3.ini_abun import ratio_indices, seed_elements
+
+    from vulcan_forward._chem_model import _ChemSetup
+
+    T = jnp.full(4, 1500.0)
+    p_bar = jnp.logspace(1.0, -2.0, 4)
+    o_to_h = 3.0e-3
+    cfg = vulcan_chem._configured_cfg({**PROFILE, "cfg_overrides": {"sequestered_frac": {"O": 0.5}}})
+    setup = SimpleNamespace(cfg=cfg, p_bar=p_bar, ratio_idx=ratio_indices(["O"], cfg))
+    y = np.asarray(_ChemSetup._eq_seed(setup, T, jnp.asarray([o_to_h]), jnp.ones(4)))
+    elements = list(seed_elements(cfg))
+    atoms = y @ np.asarray(composition.compo_array)[:, [composition.atom_list.index(e) for e in elements]]
+    np.testing.assert_allclose(atoms[:, elements.index("O")] / atoms[:, elements.index("H")], o_to_h, rtol=1e-6)
+
+
 @pytest.mark.parametrize("key", ["use_photo", "yconv_cri"])
 def test_a_profile_that_leaves_out_a_chemistry_setting_is_refused(key):
     """Neither has a default: without the refusal a missing one is a bare KeyError after the network is frozen."""

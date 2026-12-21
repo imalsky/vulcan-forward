@@ -93,7 +93,11 @@ class _ChemSetup:
         zero by construction (vulcan3 carries the custom_jvp); lnZ and c_o tangents enter through the projection.
         """
         # The run's config, not vulcan3's process default, which setup has restored by the time this is traced.
-        return eq_seed(T, self.p_bar, element_vector(ratios, self.ratio_idx, self.cfg), self.cfg) * M[:, None]
+        # `ratios` are gas-phase (the targets scale the sequestered baseline column), and element_vector removes
+        # sequestered_frac from what it is given, so divide that factor out first: element_vector of ones is it.
+        gas_to_bulk = element_vector(jnp.ones_like(ratios), self.ratio_idx, self.cfg)[self.ratio_idx]
+        b = element_vector(ratios / gas_to_bulk, self.ratio_idx, self.cfg)
+        return eq_seed(T, self.p_bar, b, self.cfg) * M[:, None]
 
     def _as_params(self, p: ChemParams | Array) -> ChemParams:
         if isinstance(p, ChemParams):
