@@ -185,8 +185,17 @@ def _ckd_continuum(
     """
 
     def _cia(opa_: OpaCIA, va: Array, vb: Array) -> Array:
-        """Return one CIA pair's optical depth [nlayer, nband]."""
-        return art.opacity_profile_cia(opa_.logacia_matrix(T_art), T_art, va, vb, mmw_art[:, None], g_prof)
+        """Return one CIA pair's optical depth [nlayer, nband].
+
+        exojax's ``opacity_profile_cia`` formula, written in linear space: exojax takes ``log10(vmr * n)``, whose
+        derivative is NaN wherever a mixing ratio is exactly 0, and that NaN spreads to the whole temperature gradient.
+        The engine's CODATA 2018 k_B and m_u replace exojax's CODATA 2014 values, a 3.6e-7 relative change in dtau.
+        """
+        p, t = jnp.asarray(art.pressure)[:, None], T_art[:, None]  # bar, K; g_prof is [nlayer, 1]
+        n = p * constants.BAR_CGS / (constants.K_B_CGS * t)  # cm^-3
+        dlnp = jnp.asarray(art.dParr)[:, None] / p
+        column = constants.K_B_CGS * t / (constants.M_U_CGS * mmw_art[:, None] * g_prof) * dlnp  # cm^5
+        return 10.0 ** opa_.logacia_matrix(T_art) * (va[:, None] * n) * (vb[:, None] * n) * column
 
     cont = _cia(opacia, vmr_h2, vmr_h2) + _cia(opacia_he, vmr_h2, vmr_he)
     if rayleigh_xs is not None:

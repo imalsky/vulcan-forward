@@ -29,7 +29,7 @@ import jax.numpy as jnp
 from exojax.rt.planck import piBarr
 from test_exomolop import _write
 
-from vulcan_forward import constants, exojax_rt, exomolop, paths
+from vulcan_forward import _rt_opacity, constants, exojax_rt, exomolop, paths
 
 NU0 = 2350.0  # 4.17-4.26 um: H2O and CO2 are the band's required absorbers
 NB = 20
@@ -135,6 +135,31 @@ def test_a_missing_he_profile_is_refused_not_dropped(models):
     rt, _ = models
     with pytest.raises(ValueError, match="vmr_he"):
         rt.transmission_depth(_vmr(), HALF, T_ISO, MMW)
+
+
+def test_cia_matches_exojax_and_differentiates_at_zero_he(models):
+    """The linear-space CIA equals exojax's log-space formula, and stays differentiable where He is exactly 0."""
+    rt, _ = models
+    model = rt.transmission_depth.__self__  # the bound model holds the ART grid and the CIA tables
+    art, op = model.art, model.opacities
+    g = jnp.full((NLAYER, 1), PROFILE["gs_cgs"])
+    T = jnp.linspace(500.0, 2000.0, NLAYER)
+    he = jnp.linspace(0.05, 0.2, NLAYER)
+    want = sum(
+        art.opacity_profile_cia(o.logacia_matrix(T), T, HALF, v, MMW[:, None], g)
+        for o, v in ((op.opacia, HALF), (op.opacia_he, he))
+    )
+    got = _rt_opacity._ckd_continuum(art, op.ckd_pack, op.opacia, op.opacia_he, HALF, he, T, MMW, g, None, None)
+    # 1e-6, not ROUND_TOL: exojax uses the CODATA 2014 k_B and m_u, the engine CODATA 2018 (3.6e-7 apart in dtau)
+    np.testing.assert_allclose(np.asarray(got), np.asarray(want), rtol=1.0e-6)
+
+    def depth(he_, T_):
+        return jnp.sum(rt.transmission_depth(_vmr(), HALF, T_, MMW, vmr_he=he_))
+
+    d_he, d_T = jax.grad(depth, argnums=(0, 1))(ZEROS, T_ISO)
+    assert np.all(np.isfinite(np.asarray(d_T)))
+    assert np.all(np.isfinite(np.asarray(d_he)))
+    assert float(jnp.sum(d_he)) > 0.0  # adding He deepens the transit
 
 
 def test_leave_one_out_rows_are_the_zeroed_solves_bit_for_bit(models):
