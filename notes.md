@@ -790,7 +790,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   "Hot cross sections"). Until then a non-empty list was refused, because `_prep` kept the build's temperatures, and
   every result used room-temperature cross sections, as VULCAN 2's hot-Jupiter configs do (`T_cross_sp = []` in
   `vulcan_cfg.py`, `cfg_examples/vulcan_cfg_HD189.py`, `cfg_HD189.txt`, `cfg_HD209.txt`; only the Earth example sets a
-  list). What that choice does to the survey planets: vulcan-retrieval notes "Physics assumptions and limitations".
+  list). The survey keeps it empty (the maintainer decided); why, and what hot
+  files would do to its planets: vulcan-retrieval notes "Physics assumptions and limitations".
 - Off is bit for bit the engine before it: a two-column batch and a solo solve with photochemistry, nz 40, max|diff| = 0
   in the columns and the step counts, and jwst-transit-authority's default WASP-39 b case, solved fresh, is max|diff| = 0
   in every array of the result (`oracle.md` "Neutral changes are exact") [M].
