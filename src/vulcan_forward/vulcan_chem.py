@@ -246,13 +246,10 @@ def _configured_cfg(profile: Profile) -> Any:
     if cfg.use_photo:  # nothing else reads the star
         _check_one_star(cfg, profile)
 
-    if list(cfg.T_cross_sp or []):
+    if cfg.T_cross_sp and not cfg.use_photo:
         raise ValueError(
-            f"T_cross_sp={list(cfg.T_cross_sp)} is not supported here: the "
-            "per-proposal rebuild (_prep) does not rebuild the T-dependent cross "
-            "sections (pv.p_absp_T_cross, pv.p_cross_J_T), so photolysis would use "
-            "the baseline temperature. Set T_cross_sp=[] in the config or "
-            "cfg_overrides."
+            f"T_cross_sp={list(cfg.T_cross_sp)} has no effect with use_photo=False: nothing reads a cross section. Set "
+            "T_cross_sp=[] in the config or cfg_overrides."
         )
     # The chemistry grid must reach the RT top. An explicit cfg_overrides P_t wins: the model-top ladder and the
     # condensation pin bring their own grids.
@@ -308,6 +305,39 @@ def _check_stellar_span(cfg: Any, var: Any) -> None:
             f"run from {need_lo:g} to {need_hi:g} nm. Photolysis outside the file would be switched off. Use a "
             "spectrum that covers the range."
         )
+
+
+def _layer_cross_sections(cfg: Any, var: Any, photo_static: Any) -> Any:
+    """Tabulate the ``T_cross_sp`` species at the ends of every interval between their files' temperatures.
+
+    vulcan3 builds these arrays once, at the build's own temperatures; ``_prep`` reads the table at the proposal's.
+    Returns None when ``T_cross_sp`` is empty.
+    """
+    if photo_static is None or not photo_static.absp_T_sp:
+        return None
+    from vulcan3 import photo_setup
+    from vulcan3.state import _cfg_overlay
+
+    from vulcan_forward._chem_model import _LayerCrossSections
+
+    with _cfg_overlay(cfg):  # photo_setup reads vulcan3's process default, which setup has restored
+        files = {T for sp in photo_static.absp_T_sp for T in photo_setup._discover_T_cross_files(sp)}
+        T_files = np.array(sorted(files | {photo_setup._ROOM_T_SAMPLE_K}), dtype=np.float64)
+        T_lo = np.append(T_files[0] - 1.0, T_files)
+        T_hi = np.append(np.nextafter(T_files, 0.0), T_files[-1] + 1.0)  # just inside the interval below each file
+        ends = [photo_setup._build_photo_static_dense(var, SimpleNamespace(Tco=T)) for T in (T_lo, T_hi)]
+
+    def log10(cross: list[Any]) -> Any:
+        c = np.asarray(cross)
+        return jnp.asarray(np.log10(c, out=np.full_like(c, photo_setup._LOWT_SENTINEL), where=c > 0.0))
+
+    logger.info("[chem] cross sections at each layer's temperature: %s", ", ".join(photo_static.absp_T_sp))
+    return _LayerCrossSections(
+        T_lo=jnp.asarray(T_lo),
+        T_hi=jnp.asarray(T_hi),
+        log_absp=log10([e.absp_T_cross for e in ends]),
+        log_branch=log10([e.cross_J_T for e in ends]),
+    )
 
 
 def _make_runner(cfg: Any, rs: Any, para: Any) -> Any:
@@ -393,7 +423,7 @@ def build_chem_model(
     The helpers it calls raise ``ValueError`` on an unknown key, a missing ``use_photo`` or ``yconv_cri``, a
     ``yconv_cri`` that is not finite and positive, a fractional ``nz``, ``count_min`` or ``count_max``, a
     ``tp_eval`` and ``n_tp_params`` that disagree, ``chem_extras`` with ``s_o`` on a network with no sulfur, a
-    ``use_photo`` that is not a flag, unsupported T-dependent cross sections, a condensing species with no reaction, a
+    ``use_photo`` that is not a flag, a ``T_cross_sp`` without photochemistry, a condensing species with no reaction, a
     network whose element has no repair species, or, with photochemistry on, a star radius that is not the profile's
     ``rstar_cm`` (checked when the profile states it). A config file that omits a key is refused by vulcan3.
     Condensation with ``use_sat_surfaceH2O``, which a live T(P) does not rebuild, raises ``NotImplementedError``.
@@ -475,6 +505,7 @@ def build_chem_model(
         phys0=phys0,
         spec_atm=spec_atm,
         carry=_CarrySeed.from_cfg(cfg),
+        layer_cross=_layer_cross_sections(cfg, var, rs.photo_static),
     )
     solves = _ChemSolves(setup, integ)
     return SimpleNamespace(

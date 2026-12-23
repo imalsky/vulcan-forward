@@ -29,8 +29,8 @@ behind the rules are in `notes.md`.
 
 `build_chem_model` runs VULCAN 3 (a JAX port of VULCAN; Tsai et al. 2021) once for its pre-loop, then re-converges the
 column per proposal. Rate constants and the T- and composition-dependent structure ($D_{zz}$, $v_m$, $v_s$, $K_{zz}$, the
-initial carry geometry) are rebuilt on-graph. T-dependent photolysis cross sections are refused at build, because the
-rebuild does not follow them. With photochemistry on, the case's own config file states the star
+initial carry geometry) are rebuilt on-graph, and so are the cross sections of the gases in `T_cross_sp`. With
+photochemistry on, the case's own config file states the star
 the photolysis reads (`r_star`, `orbit_radius`, `sflux_file`; `cfg_overrides` may replace a value, not supply a missing
 key), and `r_star` must be the RT's `rstar_cm`.
 
@@ -56,6 +56,20 @@ interface nearest 1 bar on a gas giant (vulcan3 `_transport_setup.py`, `_RP_REF_
 $R_{\rm ref} e^{\ln R_0}$ and $g_{\rm ref} e^{\ln M - 2 \ln R_0}$ at `p_ref_bar` (`transmission_depth_r`, through
 `_anchor_to_grid_bottom`), and the chemistry radius does not follow `lnR0`. Equal `lnM` therefore gives equal GM, not
 equal $g(P)$; the gravity ratio is $e^{-2 \ln R_0}$.
+
+### Hot cross sections
+
+For a gas in `T_cross_sp`, vulcan3 interpolates $\log_{10}\sigma$ linearly in temperature between that gas's two nearest
+files, the room-temperature file (300 K) being one of them. It holds the end file outside their range, and it keeps the
+room-temperature value at a wavelength that either file lacks (`photo_setup._bin_T_dependent`, after VULCAN 2's
+`op.py`). vulcan3 does this once, at the build's temperatures. `_layer_cross_sections` runs the same function at both
+ends of every interval between file temperatures, and `_LayerCrossSections.at` interpolates between those ends at the
+proposal's temperatures, so the arrays equal vulcan3's to rounding (`tests/test_layer_cross_sections.py`). A proposal
+carries $(n_{gas} + n_{branch}) \times n_z \times n_\lambda$ float64 values more.
+
+A cross section jumps at a file's temperature wherever two neighbouring files cover different wavelengths, for example
+water's at 573 K, so the converged column has small steps in temperature. A derivative from `converged_y_jvp` is the slope
+between the steps and leaves them out.
 
 ### Composition map
 

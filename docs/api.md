@@ -32,7 +32,7 @@ Rules that hold for every function below:
 - unknown or repeated `chem_extras`, or `s_o` on a network with no sulfur
 - a `cfg_overrides` key that `vulcan3.validate_overrides` refuses, that the profile also sets, or that cannot act
   (section "cfg_overrides" of [settings.md](settings.md))
-- T-dependent photolysis cross sections (`T_cross_sp`)
+- a non-empty `T_cross_sp` (hot UV cross sections) with photochemistry off
 - a condensing species with no reaction
 - a chemistry planet whose G Mp disagrees with `gs_cgs rp_cm^2`
 - with photochemistry on, a stellar radius that disagrees with `rstar_cm`, or a stellar spectrum that does not cover

@@ -72,8 +72,12 @@ or 1, and it reads a 0 or 1 flag as a bool. `build_chem_model` then refuses:
 - a key also set at the top level: `use_photo`, `yconv_cri`, `nz`, `count_min`, `count_max`, `dt_max`, `yconv_min`.
 - `runtime` with no `dt_max` in `cfg_overrides` or at the top level, and `para_warm` without `para_anaTP`. vulcan3
   derives the second from the first when it loads the file, so the second would not follow.
-- a non-empty `T_cross_sp`, through the config or the overrides: the per-proposal rebuild does not follow
-  T-dependent cross sections.
+- a non-empty `T_cross_sp`, through the config or the overrides, with `use_photo` off: nothing would read it.
+
+`T_cross_sp` turns the hot UV cross sections on and off. `[]` keeps every gas at room temperature. A list, such as
+`[CO2, H2O, SH]`, gives those gases the cross section at each layer's own temperature, for every proposal
+([method.md](method.md), "Hot cross sections"). vulcan3 refuses a gas that the network does not photodissociate or
+that has no temperature-dependent file.
 
 An explicit `P_t` in `cfg_overrides` takes precedence over `art_ptop_bar` for the chemistry top. Leave the photolysis
 refresh cadence to the config file, and set it per case through `cfg_overrides`.

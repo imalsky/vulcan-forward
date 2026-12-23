@@ -55,6 +55,28 @@ class _CarrySeed(NamedTuple):
         return cls(int(cfg.count_min), int(cfg.count_max), float(cfg.runtime), use_vm_mol, hybrid)
 
 
+class _LayerCrossSections(NamedTuple):
+    """The cross sections of the ``T_cross_sp`` species, stored so that ``at`` gives vulcan3's value at any temperature.
+
+    Between two of a species' files vulcan3 interpolates log10(cross section) linearly in T, and a wavelength that
+    either file lacks keeps the room-temperature value. A value therefore jumps where one pair of files hands over to
+    the next, so each interval between file temperatures stores both of its own ends.
+    """
+
+    T_lo: Array  # [n_int], K; the first and last intervals lie outside every file and are constant
+    T_hi: Array  # [n_int], K
+    log_absp: Array  # [2, n_species, n_int, nbin], log10 of the total cross section (cm^2) at T_lo and at T_hi
+    log_branch: Array  # [2, n_branch, n_int, nbin], the same for each photolysis branch
+
+    def at(self, T: Array) -> tuple[Array, Array]:
+        """Return the total and branch cross sections, cm^2, on the layers at ``T`` (K): [n, nz, nbin] each."""
+        k = jnp.clip(jnp.searchsorted(self.T_lo, T, side="right") - 1, 0)
+        # No clip on f: outside the files both ends are equal, and a clip halves the derivative at a file's temperature.
+        f = ((T - self.T_lo[k]) / (self.T_hi[k] - self.T_lo[k]))[:, None]
+        absp, branch = (10.0 ** (lo[:, k] + f * (hi[:, k] - lo[:, k])) for lo, hi in (self.log_absp, self.log_branch))
+        return absp, branch
+
+
 @dataclass(frozen=True, eq=False)
 class _ChemSetup:
     """The arrays one build fixes, and what they give for each proposal: the initial state and the exit report.
@@ -86,6 +108,7 @@ class _ChemSetup:
     phys0: Any
     spec_atm: Any
     carry: _CarrySeed
+    layer_cross: _LayerCrossSections | None  # None with T_cross_sp empty: every layer at room temperature
 
     def _eq_seed(self, T: Array, ratios: Array, M: Array) -> Array:
         """Return the equilibrium column as absolute densities, [nz, ni]; ``eq_seed`` returns mixing ratios.
@@ -188,6 +211,11 @@ class _ChemSetup:
         else:
             vs_new = jnp.zeros((nz - 1, ni), dtype=jnp.float64)
         pv_T = pv_T._replace(r_Dzz_top=Dzz_new[-1], y_ini=y0p)
+
+        # The carry holds the baseline-T cross sections.
+        if self.layer_cross is not None:
+            absp_T, branch_T = self.layer_cross.at(T)
+            pv_T = pv_T._replace(p_absp_T_cross=absp_T, p_cross_J_T=branch_T)
 
         # The carry holds baseline-T condensation values.
         if self.conden_spec is not None:

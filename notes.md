@@ -8,7 +8,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.42.0 on `main`, unreleased: gases combine exactly in transmission and by the bin mean of ln k in emission; every
+- Version 0.43.0 on `main`, unreleased: `T_cross_sp` turns hot UV cross sections on ("Hot cross sections"); empty, as in
+  every shipped case, it changes nothing. 0.42.0: gases combine exactly in transmission and by the bin mean of ln k in emission; every
   multi-gas spectrum moves ("Opacity: correlated-k on ExoMolOP"). 0.41.0: a warm carbon increase goes in as CH4, so a warm start no longer fails near C/O = 1
   ("Cold start, abundance map, carbon repair"); 0.40.0: the chemistry takes the planet mass as the optional entry `lnM`, so
   `CHEM_EXTRAS` is `("s_o", "lnM")` ("Geometry and anchors"); 0.39.0 added `build_rt_model(...).jit`, which jits a
@@ -142,12 +143,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   geometry, out-of-grid anchor, clamped chemistry top or bottom, an absent CIA table (exojax would fetch it behind a
   downloader that swallows failures), CIA span, `art_pbtm_bar`
   deeper than the table's 100 bar ceiling, unknown profile key,
-  repeated molecule, a mismatched star, a non-empty `T_cross_sp`. The last because `_prep` leaves the
-  T-dependent cross sections at the baseline; no shipped config sets it. The engine keeps room-temperature cross
-  sections, as VULCAN 2 does (the maintainer decided): its hot-Jupiter configs leave `T_cross_sp = []` (`vulcan_cfg.py`,
-  `cfg_examples/vulcan_cfg_HD189.py`, `cfg_HD189.txt`, `cfg_HD209.txt`); only the Earth example sets a list.
-  What it costs per planet: vulcan-retrieval notes "Physics assumptions and limitations" (0.4 sigma or less on most,
-  0.6 on HAT-P-12b, more than reweighting can follow on WASP-39b).
+  repeated molecule, a mismatched star, a `T_cross_sp` with photochemistry off.
   (`use_fix_all_bot`, dead in upstream master, is no longer a vulcan3 key.)
 - A non-finite `lnR0`, `lnM`, `cloud` or `deck` gives an all-NaN spectrum with no error when eager, while a NaN in the
   column raises; `lnR0` of -50 or +inf does the same [M]. The maintainer decided to leave it, because the sampler never
@@ -787,6 +783,27 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   `kzz_slope` layout entry) is removed: its one consumer, a WASP-39b sensitivity run, was dropped unrun (the maintainer
   decided), and a profile that names either key is refused as unknown. Pinned by `tests/test_converged_y_batch.py` on
   the prepped `pv.Kzz` (no solve).
+
+## Hot cross sections
+
+- `T_cross_sp` lists the gases whose UV cross section follows each layer's temperature (0.43.0; method: `docs/method.md`
+  "Hot cross sections"). Until then a non-empty list was refused, because `_prep` kept the build's temperatures, and
+  every result used room-temperature cross sections, as VULCAN 2's hot-Jupiter configs do (`T_cross_sp = []` in
+  `vulcan_cfg.py`, `cfg_examples/vulcan_cfg_HD189.py`, `cfg_HD189.txt`, `cfg_HD209.txt`; only the Earth example sets a
+  list). What that choice does to the survey planets: vulcan-retrieval notes "Physics assumptions and limitations".
+- Off is bit for bit the engine before it: a two-column batch and a solo solve with photochemistry, nz 40, max|diff| = 0
+  in the columns and the step counts, and jwst-transit-authority's default WASP-39 b case, solved fresh, is max|diff| = 0
+  in every array of the result (`oracle.md` "Neutral changes are exact") [M].
+- The arrays equal vulcan3's own per-layer build to 3e-14 for all nine gases the 2025 network can use hot, at 247
+  temperatures from 60 to 5000 K, file temperatures and one float either side included [M].
+- On, [CO2, H2O, SH], WASP-39b case, nz 40, a proposal 120 K below the build [M]: batch and queue agree with the solo
+  solve to 0.0012 dex. `converged_y_jvp` along temperature agrees with a central difference to 2e-4 in dln y per 5 K when
+  each layer keeps its pair of files (`yconv_cri` 1e-4, 1 K step). Without that the difference reaches 0.008, because the
+  model itself steps where a layer crosses a file's temperature (next entry).
+- Steps at a file's temperature, as the change in the photolysis rate under the unattenuated WASP-39 star [M]: H2O +20 %
+  at 573 K in its main branch and about +40 % in the two others, +7 % at 1630 K, -6.5 % at 1773 K; CO2 +41 % at 585 K in
+  its minor branch, at most 0.5 % in its main one; CS2 +43 % at 573 K; SH, NH3 and SO2 none; COS and H2S at most 0.4 %.
+  They are vulcan3's interpolation, which a derivative does not see.
 
 ## Photolysis refresh cadence
 
