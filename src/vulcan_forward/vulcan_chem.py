@@ -468,6 +468,7 @@ def build_chem_model(
         pco=jnp.asarray(np.asarray(atm.pco, dtype=np.float64)),
         p_bar=jnp.asarray(p_bar),
         compo_run=jnp.asarray(np.asarray(integ.compo_arr, dtype=np.float64)),
+        budget_arr=jnp.asarray(integ.budget_arr),
         state0=state0,
         atm_static=atm_static,
         refresh_static=refresh_static,

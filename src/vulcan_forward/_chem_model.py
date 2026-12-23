@@ -79,6 +79,7 @@ class _ChemSetup:
     pco: Array
     p_bar: Array
     compo_run: Array  # the runner's own (ni, n_atoms) table, for atom_ini in the runner's basis
+    budget_arr: Array  # what its element budget sums, (ni, n_atoms)
     state0: Any
     atm_static: Any
     refresh_static: Any
@@ -222,7 +223,7 @@ class _ChemSetup:
             dzi=dzi_i,
             Hpi=Hpi_i,
             vs=vs_new,
-            budget_ref=column_atoms(y0p, dz_i, self.compo_run),
+            budget_ref=column_atoms(y0p, dz_i, self.budget_arr),
             budget_err=jnp.zeros_like(state0.budget_err),
             budget_drift=jnp.zeros_like(state0.budget_drift),
         )
