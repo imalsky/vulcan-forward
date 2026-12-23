@@ -15,6 +15,8 @@ from exojax.atm.atmconvert import vmr_to_mmr
 from exojax.atm.simple_clouds import powerlaw_clouds
 from exojax.database.contdb import CdbCIA
 from exojax.opacity import OpaCIA
+from exojax.rt.chord import chord_geometric_matrix, chord_geometric_matrix_lower
+from jax.scipy.special import logsumexp
 
 from vulcan_forward import ckd, constants, paths
 
@@ -108,8 +110,23 @@ def _column_ok(T_art: Array, mmw_art: Array, vmr: dict[str, Array]) -> Array:
     return ok
 
 
-def _accumulate_dtau_ckd(
-    art: ArtTransPure | ArtEmisPure,
+def _transit_chords(
+    art: ArtTransPure, T_art: Array, mmw_art: Array, radius_btm: Array, gravity_btm: Array
+) -> tuple[Array, tuple[Array, Array]]:
+    """Return the chord matrices of exojax's transit integral, [nchord, nlayer, nlayer], and its last two arguments.
+
+    The chords are tangent at each layer's lower boundary; Simpson's rule adds those tangent at the midpoints, first,
+    as ``rtrun_trans_pureabs_simpson`` takes them. Lengths are in units of ``radius_btm``.
+    """
+    height, radius = art.atmosphere_height(T_art, mmw_art, radius_btm, gravity_btm)
+    lower = chord_geometric_matrix_lower(height, radius)
+    if art.integration == "trapezoid":
+        return lower[None], (radius, radius[0] + height[0])
+    return jnp.stack([chord_geometric_matrix(height, radius), lower]), (radius, height)
+
+
+def _chord_depths(
+    art: ArtTransPure,
     pack: SimpleNamespace,
     mols: list[str],
     molmass: dict[str, float],
@@ -121,24 +138,73 @@ def _accumulate_dtau_ckd(
     T_art: Array,
     mmw_art: Array,
     g_prof: Array,
-    cloud: Array | None = None,
-    rayleigh_xs: tuple[Array, Array] | None = None,
-    deck: Array | float | None = None,
-    aerosol: Array | None = None,
+    chords: Array,
+    wo_mols: list[str],
+    cloud: Array | None,
+    rayleigh_xs: tuple[Array, Array] | None,
+    deck: Array | float | None,
+    aerosol: Array | None,
+) -> list[Array]:
+    """Return -ln of the band-mean transmission along each chord, [nchord, nlayer, nband]: all gases, then each row.
+
+    ``chords`` [nchord, nlayer, nlayer] holds the geometric matrices. Under random overlap the transmission of a
+    mixture is the product of the gases' own band means, sum_g w_g exp(-tau_g), so the logarithms add and no k is mixed
+    (docs/method.md "Mixtures"). Row i leaves out ``wo_mols[i]``: the same sum with that gas's term replaced by the one
+    its zeroed VMR gives, so it equals a separate call on the zeroed profile bit for bit on the CPU (to one
+    ulp when the two are jitted apart).
+    """
+    _check_wo_mols(wo_mols, mols)
+    P = jnp.asarray(art.pressure)
+    ok = _column_ok(T_art, mmw_art, {**{key: vmr[key] for key in mols}, "H2": vmr_h2, "He": vmr_he})
+    cont = _ckd_continuum(
+        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol
+    )
+
+    def gas_term(key: str, vmr_key: Array) -> Array:
+        """Return one gas's -ln band-mean transmission, [nchord, nlayer, nband]."""
+        dtau = _ckd_dt_one(art, pack, key, molmass, vmr_key, T_art, mmw_art, g_prof, P)
+        tau = jnp.tensordot(chords, dtau, axes=1)  # (nchord, nlayer, ng, nband)
+        return -logsumexp(-tau, axis=2, b=pack.gw[:, None])  # finite where every ordinate is opaque
+
+    terms = {key: gas_term(key, vmr[key]) for key in mols}
+    continuum = jnp.tensordot(chords, jnp.where(ok, cont, jnp.nan), axes=1)
+    without = [{**terms, m: gas_term(m, jnp.zeros_like(vmr[m]))} for m in wo_mols]
+    return [sum(kept.values(), start=continuum) for kept in (terms, *without)]
+
+
+def _check_wo_mols(wo_mols: list[str], mols: list[str]) -> None:
+    """Refuse a leave-one-out list with a repeat or a molecule the RT does not have."""
+    if any(m not in mols for m in wo_mols) or len(set(wo_mols)) != len(wo_mols):
+        raise ValueError(f"wo_mols {list(wo_mols)!r} must be unique members of the RT molecule set {list(mols)!r}")
+
+
+def _accumulate_dtau_ckd(
+    art: ArtEmisPure,
+    pack: SimpleNamespace,
+    mols: list[str],
+    molmass: dict[str, float],
+    opacia: OpaCIA,
+    opacia_he: OpaCIA,
+    vmr: dict[str, Array],
+    vmr_h2: Array,
+    vmr_he: Array,
+    T_art: Array,
+    mmw_art: Array,
+    g_prof: Array,
+    cloud: Array | None,
+    deck: Array | float | None,
 ) -> Array:
-    """Return the optical depth per layer, g-ordinate and band, [nlayer, ng, nband].
+    """Return the emission optical depth per layer, g-ordinate and band, [nlayer, ng, nband].
 
     Line opacity comes from each k-table at the layer (T, P), combined by random overlap (``ckd.fold``). The continua
-    are smooth across a band, so their band value adds identically to every g-ordinate. Rayleigh is transmission-only:
-    it is scattering, and the pure-absorption emission solver must not count it as thermal extinction.
+    are smooth across a band, so their band value adds identically to every g-ordinate. Rayleigh is left out: it is
+    scattering, and the pure-absorption emission solver must not count it as thermal extinction.
     """
     P = jnp.asarray(art.pressure)
     ok = _column_ok(T_art, mmw_art, {**{key: vmr[key] for key in mols}, "H2": vmr_h2, "He": vmr_he})
     dts = jnp.stack([_ckd_dt_one(art, pack, key, molmass, vmr[key], T_art, mmw_art, g_prof, P) for key in mols])
-    cont = _ckd_continuum(
-        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol
-    )
-    return ckd.fold(dts, pack.gg, pack.gw) + jnp.where(ok, cont, jnp.nan)[:, None, :]
+    cont = _ckd_continuum(art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, None, deck)
+    return ckd.fold(dts, pack.gw) + jnp.where(ok, cont, jnp.nan)[:, None, :]
 
 
 def _ckd_dt_one(
@@ -258,7 +324,7 @@ def _aerosol_kappa(table: AerosolTable | None, log10_r_um: Array) -> Array:
 
 
 def _ckd_dtau_batch(
-    art: ArtTransPure | ArtEmisPure,
+    art: ArtEmisPure,
     pack: SimpleNamespace,
     mols: list[str],
     molmass: dict[str, float],
@@ -272,27 +338,21 @@ def _ckd_dtau_batch(
     g_prof: Array,
     wo_mols: list[str],
     finish: Callable[[Array], _Finished],
-    cloud: Array | None = None,
-    rayleigh_xs: tuple[Array, Array] | None = None,
-    deck: Array | float | None = None,
-    aerosol: Array | None = None,
+    cloud: Array | None,
+    deck: Array | float | None,
 ) -> tuple[_Finished, list[_Finished]]:
-    """Return the full and leave-one-out observables in one pass over the k-fold.
+    """Return the full and leave-one-out emission observables in one pass over the k-fold.
 
     ``finish`` maps an optical depth [nlayer, ng, nband] to its observable; returns ``(finish(full), [finish(wo) ...])``
     aligned to ``wo_mols``. The dropped molecule is still folded, as the zero tensor its zeroed VMR produces, so every
     output is bit-identical on the CPU to a from-scratch solve with that VMR zeroed (``ckd._fold_wo``). The per-molecule
     tensors are held for the fold tails, about n x 35 MB at planner defaults.
     """
-    bad = [m for m in wo_mols if m not in mols]
-    if bad or len(set(wo_mols)) != len(wo_mols):
-        raise ValueError(f"wo_mols {list(wo_mols)!r} must be unique members of the RT molecule set {list(mols)!r}")
+    _check_wo_mols(wo_mols, mols)
     P = jnp.asarray(art.pressure)
     ok = _column_ok(T_art, mmw_art, {**{k: vmr[k] for k in mols}, "H2": vmr_h2, "He": vmr_he})
     dts = [_ckd_dt_one(art, pack, k, molmass, vmr[k], T_art, mmw_art, g_prof, P) for k in mols]
-    cont = _ckd_continuum(
-        art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, rayleigh_xs, deck, aerosol
-    )
+    cont = _ckd_continuum(art, pack, opacia, opacia_he, vmr_h2, vmr_he, T_art, mmw_art, g_prof, cloud, None, deck)
     cont3 = jnp.where(ok, cont, jnp.nan)[:, None, :]
 
     def zero_of(i: int) -> Array:
@@ -300,7 +360,7 @@ def _ckd_dtau_batch(
         return _ckd_dt_one(art, pack, mols[i], molmass, jnp.zeros_like(vmr[mols[i]]), T_art, mmw_art, g_prof, P)
 
     wo_idx = [mols.index(m) for m in wo_mols]
-    full_tot, wo = ckd._fold_wo(dts, zero_of, pack.gg, pack.gw, wo_idx, finish=lambda t: finish(t + cont3))
+    full_tot, wo = ckd._fold_wo(dts, zero_of, pack.gw, wo_idx, finish=lambda t: finish(t + cont3))
     by_idx = dict(wo)
     return finish(full_tot + cont3), [by_idx[i] for i in wo_idx]
 

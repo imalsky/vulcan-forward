@@ -188,7 +188,7 @@ in erg s^-1 cm^-2 / cm^-1.
 | `aerosol.build_table(wl_um, n, k, density_g_cm3, ln_sigma)`, `aerosol.band_mean(nu, values, edges)`, `aerosol.table_path(name)` | The offline table build, the band mean of a piecewise-linear curve, and a table's path. |
 | `constants.fixed_values()` | Every fixed number in `constants` by name, for a run record ([settings.md](settings.md), section "Fixed numbers"). |
 | `constants.check_profile_keys(profile)`, `check_band(nu_min, nu_max)`, `check_layer_count(nlayer)`, `check_flag(key, value)`, `check_core_molecules(molecules, nu_min, nu_max)` | The builders' refusals, which a consumer can also run early. |
-| `ckd.overlap(a, b, gg, gw)`, `ckd.fold(dts, gg, gw)` | The random-overlap mixture of two g-tables, and its left fold over a stack. |
+| `ckd.overlap(a, b, gw)`, `ckd.fold(dts, gw)` | The random-overlap mixture of two g-tables, for emission, and its left fold over a stack. |
 | `mie.extinction_efficiency(m, x)` | Q_ext of a homogeneous sphere, `[nx]`. |
 
 ## Offline fetch commands

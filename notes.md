@@ -8,7 +8,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 
 ## Current state
 
-- Version 0.41.0 on `main`, unreleased: a warm carbon increase goes in as CH4, so a warm start no longer fails near C/O = 1
+- Version 0.42.0 on `main`, unreleased: gases combine exactly in transmission and by the bin mean of ln k in emission; every
+  multi-gas spectrum moves ("Opacity: correlated-k on ExoMolOP"). 0.41.0: a warm carbon increase goes in as CH4, so a warm start no longer fails near C/O = 1
   ("Cold start, abundance map, carbon repair"); 0.40.0: the chemistry takes the planet mass as the optional entry `lnM`, so
   `CHEM_EXTRAS` is `("s_o", "lnM")` ("Geometry and anchors"); 0.39.0 added `build_rt_model(...).jit`, which jits a
   consumer's function with the k-tables as an argument ("Library and data contract"). The last tag is `v0.34.0`
@@ -30,14 +31,13 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - CI (`.github/workflows/tests.yml`): a lint job (pre-commit and the size limits); the normal tier serially on Python
   3.10, 3.11 and 3.12 with single-threaded XLA, numpy<2, vulcan3 from `imalsky/VULCAN3@main` and no exojax (the RT tests
   skip); and a coverage job (exojax, no data tree, `fail_under` 80).
-- Normal tier, plain `pytest tests`, on daw with single-threaded XLA and the data root set, at `-n 4`: 283 passed, 11
-  skipped in 6 min 54 s [M, 0.40.0].
+- Normal tier, plain `pytest tests`, on daw with single-threaded XLA and the data root set, at `-n 6`: 291 passed, 11
+  skipped in 6 min 36 s [M, 0.42.0].
 - Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the six `@FULL` queue, gradient and
   mixed-mass tests and the
   two multi-species pRT cases (8 species at 3-5 um, the WASP-39b survey column at 5-12 um). Last run, at `-n 6 --dist
   worksteal`, single-threaded XLA, on daw: 0.40.0, 294 passed in 41.8 min [M]. On the 0.29.0 tree two tests
   failed on the queue-vs-batch knife edge at the recorded 6.874e-2 ("Batched routes").
-- Known defect, no shipped number moves: the `ckd.overlap` sort-crossing jumps ("Opacity: correlated-k on ExoMolOP").
 
 ## Library and data contract
 
@@ -210,16 +210,29 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   below).
 - Oracles (neither replaces the JAX code): `ckd._interp_logk` vs exojax
   `interpolate_log_k_2d` max |dlogk| 2.8e-14 (asserted 1e-12); exo_k 1.3.1 fixture
-  `exok_ref_overlap.npz`: reader bitwise, interpolation 2.1e-14, overlap per ordinate
-  median 1.4e-3, max 0.22 (exo_k's upper-edge vs our midpoint cumulative g) [M].
-- `ckd.overlap` is continuous only piecewise: the midpoint coordinate moves when two
-  pairwise sums with unequal weights swap sort order, so k and its derivative jump.
-  Largest jump measured (W39b column, one VMR scanned through a crossing): 0.56 ppm
-  native, 0.056 ppm at R = 100, rms 0.011 ppm; a 25-molecule fold on the same column is
-  no worse (0.35 ppm native) [M]. The rebin stays by decision ("Approaches tried").
-- Leave-one-out: resort-rebin is not associative, so `ckd._fold_wo` gives each wo output
-  the exact op sequence of a naive refold with the zero operand; consumers gate
-  max|diff| = 0.
+  `exok_ref_overlap.npz`: reader bitwise, interpolation 2.1e-14 [M]. exo_k is no oracle for the mixture: it reads the
+  sorted sums at the nodes, as the engine did until 0.42.0, so the two agreed on a wrong value.
+- Mixtures (0.42.0; method: `docs/method.md` "Mixtures"). Until then every observable used one mixed k-table whose sorted
+  sums were read at the g nodes. That drops the narrow high-k tail of a weaker gas, a little at each gas added. Oracle:
+  under random overlap the mixture's band-mean transmission is the product of its gases'. Measured [M]:
+  - Two real tables, worst transmission error over 58 bands: node reading 0.032 (exo_k 0.035), bin mean of ln k 0.0059.
+  - Transit depth, old minus exact, posterior mean per data bin over seven survey posteriors with 14 to
+    18 gases: -0.8 to -10.6 ppm on average, -77 ppm at worst (WASP-39b, 14 gases). The transit product is exact to
+    rounding: 1.7e-11 ppm against a separate implementation.
+  - Emission, 15 gases, error in flux against the exact combination: node reading +0.9 % mean, 3.3 % max; mean of k
+    -0.19 %, 0.9 %; mean of ln k +0.07 %, 0.2 %. Three gases, 24 cases (three bands, normal and inverted T-P, abundances
+    x1e-6 to x100), worst band: 3.4 %, 2.7 % and 0.47 %. In thin inverted columns the mean of k is slightly better (0.15 %
+    against 0.34 %).
+  - Emission derivative at a gas of exactly zero abundance: the slope of a plain mean of ln tau is 1/tau, over 34 decades
+    in a CO band; summed from the low-k end it cancels (reverse mode off by up to 200 times). The shift
+    (`constants.TAU_THIN_LAYER`) and the sum from the high-k end make forward and reverse agree, 1e-14 from the exact
+    slope of one mixing step on the real tables. Limit: where every gas folded so far is also absent, the sort cannot
+    order the new gas's k and only its band mean is kept: 2-7 % in d flux / d VMR with H2O and CO2 both at zero.
+    Transmission has no such limit.
+  - petitRADTRANS, multi-gas cases: the residual fell 3 to 5 times ("RT validation and the exojax pin").
+- Leave-one-out: emission's resort-rebin is not associative, so `ckd._fold_wo` gives each wo output
+  the exact op sequence of a naive refold with the zero operand; transmission replaces the dropped gas's term by the one
+  its zeroed mixing ratio gives. Consumers gate max|diff| = 0.
 - `ckd.fold` (0.25.0) runs the molecule fold under one `lax.scan`, bitwise the Python loop
   on the CPU (rtol 1e-12 elsewhere: a GH200 differed in the last bits). RT vjp per lane,
   12 absorbers, 1650 bands, 67 layers, CPU: loop 13.49 GiB / 11.9 s, scan 4.56 GiB /
@@ -260,8 +273,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   required absorbers at zero mixing ratio. On the installed ExoMolOP tables that changes nothing [M]: the six pRT
   statistics are the same to the printed digit, and the isothermal H2O depth is bitwise the same with CO2, CO, CH4
   and NH3 folded in at zero; an outside review found the same in non-isothermal transmission, emission and eclipse,
-  with the zeros first, between or last. It is not an identity of `ckd.overlap`: on a two-point quadrature a zero
-  operand moved a weighted transmission from 0.8596 to 0.9048 [M, outside review].
+  with the zeros first, between or last. In `ckd.overlap` a zero operand is an identity to rounding since the bin mean
+  (0.42.0).
 - A bare `converged_y` or `converged_y_batch` returns a column only if it certified (`_chem_model._certified`: an
   error when eager, NaN under jit); `return_conv_diag=True` hands the caller the certificate instead, and
   `allow_uncertified=True` is the opt-out vulcan-retrieval's ungated stage 1 passes. Before this a caller that did
@@ -403,6 +416,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   Depths bitwise on all 3,920,400 values, log L bitwise on 2376/2376, jvp bitwise, vjp
   within 1.6e-14 relative [M]. The sort is then still 51% of the stage (11.7 ms per
   spectrum); the alternatives measured against it are under "Approaches tried".
+- Transmission has not sorted since 0.42.0: it multiplies the gases' transmissions. Per spectrum on an RTX 6000 Ada,
+  float64 [M]: 18 gases, 1650 bands, batch 32, 198 to 26.7 ms and 24.2 to 12.0 GiB peak; 14 gases, 2483 bands, batch 10,
+  228 to 29.4 ms and 20.4 to 4.7 GiB. The GH200 and the reverse-mode memory are not measured. The entries above are the
+  emission path's now.
 
 ## Geometry and anchors
 
@@ -518,7 +535,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   agreement; tolerances are 3x achieved; pRT ran in a throwaway venv. Both codes read the
   same k-table file [M]:
   - transmission, isothermal H2O: mean ratio 1.00003, rms 0.0013%; 6 species 1.0010 /
-    0.021%; W39b 8 species (Tsai et al. 2023 inputs) 0.986 / 24 ppm on 23,000 ppm.
+    0.021%; W39b 8 species (Tsai et al. 2023 inputs), depth: mean ratio 0.99921, rms 0.027 %, max 0.073 %; with the
+    node-read mixture before 0.42.0, 0.99829, 0.096 %, 0.34 %.
   - emission, H2O, 900-2200 K, 3-5 um: bias +0.034%, rms 0.020%, worst band 0.091%.
   - transmission vs the analytic grey solution: 0.012-0.016 scale heights over 5-7
     decades.
@@ -555,7 +573,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   - CIA transmission: 0.031 / 0.17 / 0.20; depth difference worst 43 ppm, median 4.8. The CIA term is 137.8 ppm in
     the engine against 137.3 in pRT, differing by rms 1.4 ppm, max 6.7.
   - CIA emission: 0.077 / 0.43 / 0.50; the CIA term agrees to rms 0.0009 %.
-  - WASP-39b: mean ratio 0.9974, 0.113 / 0.36 / 0.62; depth difference worst 150 ppm at 8.08 um, median 61.
+  - WASP-39b, 15 gases: mean ratio 0.9991, 0.021 / 0.17 / 0.26; depth difference worst 64 ppm, median 21. With the
+    node-read mixture before 0.42.0: 0.9974, 0.113 / 0.36 / 0.62, 150 ppm, 60.
 - The three H2O-only 5-12 um cases sit above the 1-5 um bars (H2O emission max dev 0.46 % against 0.18 %). The cause
   is the k-table interpolation rule, not the RT. pRT 3.4.0 interpolates k linearly in T and in P: a probe of its
   Fortran `interpolate_line_opacities` matches k bilinear in (T, P) to 1e-10. The engine interpolates ln k linearly in
@@ -566,7 +585,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
     0.028 / 0.025 %; off them, 1050 and 1550 K, rms 0.021 / 0.024 %, max dev 0.17 / 0.22 %.
   - Swap: pRT's rule in the engine gives, at 5-12 um, H2O transmission 0.0013 / 0.0092 / 0.011, H2O emission
     0.011 / 0.086 / 0.12, CIA transmission 0.0028 / 0.0083 / 0.025, CIA emission 0.0045 / 0.025 / 0.053, all inside
-    the 1-5 um bars, and WASP-39b 0.109 / 0.35 / 0.56, so that case's residual is not the interpolation. The 1-5 um
+    the 1-5 um bars, and WASP-39b 0.109 / 0.35 / 0.56 with the old mixture, whose error that case's residual was. The 1-5 um
     cases tighten as well (H2O emission rms 0.020 to 0.008 %).
   - Held-out nodes of the H2O table at 4.95-12.2 um, the middle node predicted from neighbours two apart: in T, ln k
     errs by a median 7.2-7.4 % against 7.5-13.6 % for linear k (90th percentile 51-58 % against 55-101 %); in P at
@@ -581,8 +600,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   uses, CS2 included, is finite with no all-zero band over 4.95-12.2 um at every p, T and g [M].
 - The W39b 8-species case builds its grid to 20 bar, not the fixture's 50 bar: the Tsai et al. 2023 profile reaches
   3507 K at 50 bar (3000 K at 23 bar, 3400 K at 43 bar), outside the opacity window, so the engine refuses it. Those
-  layers are opaque in transit: at 20 bar the mean ratio is 0.998289, rms 0.0960 %, max 0.342 % against the 50 bar
-  run's 0.998288, 0.0958 %, 0.341 % [M, daw CPU], inside the unchanged bars.
+  layers are opaque in transit: with the mixture of 0.41.0, 20 bar gave mean ratio 0.998289, rms 0.0960 %, max 0.342 %
+  against the 50 bar run's 0.998288, 0.0958 %, 0.341 % [M, daw CPU].
 - Unit trap: exojax flux is per cm^-1; pRT's wavelength-mode flux is per cm of
   wavelength, so `F_lambda = F_nu_tilde * nu_tilde^2`.
 - Published gCMCRT spectra decode as `depth = (H(1)^2 + 2*col2)/Rstar^2` with each file's
@@ -953,9 +972,11 @@ per-theta re-anchoring stay; the other items stay live as model choices.
 - Separate `emission_flux` / `tau_bottom` calls: dtau built twice; `emission_flux_tau`
   builds it once.
 - Skipping the dropped molecule instead of folding its zero: not guaranteed bitwise.
-- A conservative rebin in `ckd.overlap` to remove the sort-crossing jumps: <= 0.06 ppm at
-  R = 100 against data sigmas of tens of ppm, and it would move every spectrum, fixture
-  and cache. The maintainer decided to keep the rebin.
+- Reading the sorted sums at the g nodes in `ckd.overlap`, kept once by decision because its sort-crossing jumps are
+  <= 0.06 ppm at R = 100: the jumps were the small symptom. The same rule biases every multi-gas spectrum by up to tens
+  of ppm ("Opacity: correlated-k on ExoMolOP"), and exo_k, the check it passed, shares it. Replaced in 0.42.0.
+- The mean of k instead of ln k in each g bin: three times the emission error (same section).
+- One mixed table for transmission with the bin mean: not exact, where the product of the gases is.
 - Truncating the RT grid at the chemistry top: worse than the clamp it replaced
   ("Geometry and anchors").
 - `art.change_temperature_range`: dead in both modes (exojax reads Tlow/Thigh only in its

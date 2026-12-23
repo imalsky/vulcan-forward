@@ -28,9 +28,9 @@ PINNED_STATS = {
     "prt_ref_w39b_8species_trans.npz": {
         "n_wl": 511,
         "arrays": ("wl_um", "prt_depth_ppm"),
-        "mean_ratio": 0.9982884571858963,
-        "rms_pct": 0.09576590862575744,
-        "max_dev_pct": 0.3406240168612462,
+        "mean_ratio": 0.9992083689270073,
+        "rms_pct": 0.02748532334223371,
+        "max_dev_pct": 0.0728327357991887,
     },
     "prt_ref_emission_h2o.npz": {
         "n_wl": 511,
@@ -91,9 +91,9 @@ PINNED_STATS = {
     "prt_ref_mir_w39b_trans.npz": {
         "n_wl": 902,
         "arrays": ("wl_um", "prt_depth_ppm"),
-        "mean_ratio": 0.9973926450949873,
-        "rms_pct": 0.11309526039679176,
-        "max_dev_pct": 0.3631150572188102,
+        "mean_ratio": 0.9990885001767076,
+        "rms_pct": 0.021284801638990065,
+        "max_dev_pct": 0.17387212350045145,
     },
 }
 # The provenance every pRT fixture carries: the generating script (path and text), the configuration, the opacity files

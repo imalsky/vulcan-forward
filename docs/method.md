@@ -12,7 +12,7 @@ behind the rules are in `notes.md`.
 | `exomolop` | ExoMolOP k-table ingestion, header checks, provenance |
 | `fetch_exomolop` | The offline fetcher |
 | `fetch_hitran` | The offline builder of a k-table from HITRAN lines, for CS2, which ExoMolOP lacks |
-| `ckd` | (T, P) interpolation of log k and the random-overlap mixture |
+| `ckd` | (T, P) interpolation of log k, and the random-overlap mixture for emission |
 | `vulcan_chem` | The import-order preamble, `select_network` and `build_chem_model`, the chemistry driver's setup |
 | `_chem_model` | Theta to the converged column, forward-mode differentiable: `_ChemSetup` (what a build fixes, a proposal's initial state and exit report), `_ChemSolves` (every solve entry point) |
 | `_chem_layout` | `ChemParams`, the positional layout, `ConvDiag` |
@@ -123,9 +123,26 @@ JWST-band model at $R$ near 1500 is biased; correlated-k integrates once, offlin
 ### Mixtures
 
 exojax's `opacity_profile_xs_ckd` takes one species. Tables are per species because the composition changes every run, so
-they are combined by random-overlap resort-rebin (Amundsen et al. 2017): every pairwise sum with weight $w_i w_j$, sorted,
-the weight accumulated into a cumulative $g$, re-interpolated onto the $n_g$ grid. It assumes the two absorbers' line
-positions are uncorrelated within a band. It is written in JAX, so tangents pass through.
+they are combined under random overlap (Lacis & Oinas 1991; Amundsen et al. 2017): the absorbers' line positions are taken
+as uncorrelated within a band. Both forms are written in JAX, so tangents pass through.
+
+**Transmission** needs no mixed table. Uncorrelated gases multiply their band-mean transmissions along a chord, so
+
+$$\mathcal{T}(b) = e^{-\tau_c(b)} \prod_m \sum_i w_i\, e^{-\tau_{m,i}(b)},$$
+
+with $\tau_{m,i}$ gas $m$'s chord optical depth at ordinate $i$ and $\tau_c$ the continua's (`_rt_opacity._chord_depths`).
+This is the exact random overlap at the tables' quadrature, whatever the number or the order of the gases.
+
+**Emission** has a source at every layer, so it needs one $k$-distribution for the mixture. `ckd.overlap` forms every
+pairwise sum with weight $w_i w_j$, sorts them, and averages the sorted distribution over each ordinate's bin of $g$, whose
+widths are the weights; `ckd.fold` adds one gas at a time. The mean is of $\ln k$, which Amundsen et al. (2017, section
+3.2.2) name as the more accurate choice; they average $k$ to save time. On a 15-gas column against the exact combination,
+the emitted flux is then off by 0.07 % on average and 0.2 % at most, against 0.19 % and 0.9 % for the mean of $k$; an
+inverted temperature profile reaches 0.5 %, against 2.7 %. The mean taken is of $\ln(\tau + 2^{-40})$, with $\tau$ the
+layer's optical depth (`constants.TAU_THIN_LAYER`), so an absent gas needs no special case and has a derivative.
+
+Reading the sorted distribution at the nodes instead of averaging it over the bins is wrong for both. A trace gas's strong
+lines fill a narrow range of $g$ near 1, which the nodes miss, so each fold drops part of the weaker gas.
 
 ### Continua
 
@@ -241,8 +258,8 @@ compares with the table.
 ## Grid map
 
 `interp_map` interpolates linearly in log pressure with `jnp.interp`, so tangents pass. It is not column- or
-mass-conservative and can smear photochemical transitions sharper than the ART layer spacing; the consumers' vertical-grid
-ladders check that neither matters at the quoted precision.
+mass-conservative and can smear photochemical transitions sharper than the ART layer spacing. The consumers' vertical-grid
+ladders refine both grids under this one rule, so they do not measure its own error.
 
 ## Geometry
 
@@ -310,6 +327,7 @@ refused: an error when eager, a NaN flux under `jax.jit`.
 - Kochanov, R. V., et al. 2016, JQSRT, 177, 15, doi:10.1016/j.jqsrt.2016.03.005 (HAPI)
 - Kawahara, H., et al. 2022, ApJS, 258, 31
 - Kitzmann, D., & Heng, K. 2018, MNRAS, 475, 94, doi:10.1093/mnras/stx3141
+- Lacis, A. A., & Oinas, V. 1991, J. Geophys. Res., 96, 9027, doi:10.1029/90JD01945
 - Mollière, P., et al. 2019, A&A, 627, A67
 - Tsai, S.-M., et al. 2021, ApJ, 923, 264
 - Wiscombe, W. J. 1980, Appl. Opt., 19, 1505, doi:10.1364/AO.19.001505

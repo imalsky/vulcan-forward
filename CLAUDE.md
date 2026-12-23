@@ -148,8 +148,10 @@ policy: the project-root `CLAUDE.md`.
   `REQUIRED_MOLECULES` member is refused, the others warned about and echoed. No profile key leaves one out: a column
   without a required gas lists it at zero mixing ratio. Never make the engine fill that list in, and change a set or a
   range only with the table test and a measured reason (notes "Opacity: correlated-k on ExoMolOP").
-- Mixtures use random-overlap resort-rebin in `ckd.overlap`: keep it despite its jumps where pairwise sums swap order
-  (notes "Approaches tried"). It is non-associative, so `_fold_wo` keeps the zero folded in the exact naive order.
+- Transmission multiplies the gases' band-mean transmissions (`_rt_opacity._chord_depths`), which is exact: never mix
+  k-tables for it. Emission mixes them in `ckd.overlap`, which averages over each g bin: never read the sorted sums at the
+  nodes (`docs/method.md` "Mixtures"; notes "Approaches tried"). It is non-associative, so `_fold_wo` keeps the zero
+  folded in the exact naive order.
 - Emission runs `_run_emis_ckd_linsap`, never `ArtEmisPure.run_ckd`, and `ibased_linsap`, never `ibased`. The
   g-major/band-minor flatten and flux-side g-weighting are pinned (`tests/test_emission_solver.py`); the linsap source
   lives at the layer boundaries via `_boundary_temperature`, which refuses a boundary at or below 0 K (notes "Emission

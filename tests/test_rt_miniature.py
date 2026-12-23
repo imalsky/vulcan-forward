@@ -29,7 +29,7 @@ import jax.numpy as jnp
 from exojax.rt.planck import piBarr
 from test_exomolop import _write
 
-from vulcan_forward import _rt_opacity, constants, exojax_rt, exomolop, paths
+from vulcan_forward import _rt_geometry, _rt_opacity, constants, exojax_rt, exomolop, paths
 
 NU0 = 2350.0  # 4.17-4.26 um: H2O and CO2 are the band's required absorbers
 NB = 20
@@ -129,6 +129,49 @@ def test_each_opacity_source_deepens_the_transit(models):
     h2_only = np.asarray(rt.transmission_depth(_vmr(0.0, 0.0), HALF, T_ISO, MMW, vmr_he=ZEROS))
     both = np.asarray(rt.transmission_depth(_vmr(0.0, 0.0), HALF, T_ISO, MMW, vmr_he=HALF))
     assert np.all(both > h2_only)
+
+
+def _every_pair_of_ordinates(model, vmr, T, g_prof, rayleigh_xs=None):
+    """The exact random overlap of the two gases: one ordinate per (H2O, CO2) pair, [nlayer, NG^2, nband], and weights.
+
+    No k is sorted or re-binned, so exojax's own solvers on these ordinates are the reference for any mixing rule.
+    """
+    art, op = model.art, model.opacities
+    pressure = jnp.asarray(art.pressure)
+    a, b = (_rt_opacity._ckd_dt_one(art, op.ckd_pack, m, op.molmass, vmr[m], T, MMW, g_prof, pressure) for m in vmr)
+    cont = _rt_opacity._ckd_continuum(
+        art, op.ckd_pack, op.opacia, op.opacia_he, HALF, HALF, T, MMW, g_prof, None, rayleigh_xs
+    )
+    pairs = (a[:, :, None] + b[:, None]).reshape(NLAYER, -1, NB) + cont[:, None]
+    gw = op.ckd_pack.gw
+    return pairs, (gw[:, None] * gw[None]).reshape(-1)
+
+
+@pytest.mark.usefixtures("root")
+@pytest.mark.parametrize("integration", ["simpson", "trapezoid"])
+def test_a_mixture_transits_as_its_exact_random_overlap(integration):
+    """Two overlapping gases give the depth of every pair of their ordinates, to rounding, for both chord schemes."""
+    model = exojax_rt.build_rt_model({**PROFILE, "rt_integration": integration}).transmission_depth.__self__
+    T, vmr = jnp.linspace(700.0, 1600.0, NLAYER), _vmr(1.0e-4, 1.0e-4)
+    r_btm, g_btm = _rt_geometry._anchor_to_grid_bottom(
+        model.lnp_art, T, MMW, model.Rp_ref, model.g_ref, model.p_ref_bar
+    )
+    g_prof = _rt_geometry._gravity_profile_invsq(model.art, T, MMW, r_btm, g_btm)
+    pairs, weights = _every_pair_of_ordinates(model, vmr, T, g_prof, model.rayleigh_xs)
+    want = model.art.run_ckd(pairs, T, MMW, r_btm, g_btm, weights) * (r_btm / model.rstar_cm) ** 2
+    got = model.transmission_depth(vmr, HALF, T, MMW, vmr_he=HALF)
+    np.testing.assert_allclose(np.asarray(got), np.asarray(want), rtol=ROUND_TOL)
+
+
+def test_a_mixture_emits_close_to_its_exact_random_overlap(models):
+    """Emission mixes the k-tables, so it is close to the exact mixture, not equal: 3.2e-4 here."""
+    model = models[1].emission_flux.__self__
+    T, vmr = jnp.linspace(700.0, 1600.0, NLAYER), _vmr(1.0e-4, 1.0e-4)
+    pairs, weights = _every_pair_of_ordinates(model, vmr, T, model._g_layers(T, MMW, 0.0))
+    source = _rt_geometry._boundary_temperature(T)
+    want = np.asarray(exojax_rt._run_emis_ckd_linsap(model.art, pairs, source, model.nu_grid, weights))
+    got = np.asarray(model.emission_flux(vmr, HALF, T, MMW, vmr_he=HALF))
+    assert np.abs(got / want - 1.0).max() < 1.0e-3
 
 
 def test_a_missing_he_profile_is_refused_not_dropped(models):

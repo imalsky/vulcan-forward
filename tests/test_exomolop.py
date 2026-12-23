@@ -336,12 +336,12 @@ def test_real_table_is_a_cross_section_per_molecule_not_per_gram():
 
 
 def test_real_tables_reproduce_the_exo_k_reference():
-    """Oracle: exo_k 1.3.1 (Leconte 2021) with ``Ktable.RandOverlap`` on the same three tables.
+    """Oracle for the reader and the interpolation: exo_k 1.3.1 (Leconte 2021) on the same three tables.
 
     The fixture is tests/data/exok_ref_overlap.npz; its meta carries the generating script and the conventions. The
-    reader is bitwise; the interpolation within 1e-9 (measured 2e-14); the overlap at the convention gap (exo_k rebins
-    on the upper-edge cumulative g, ours on the midpoint): measured per-ordinate median 1.4e-3, p90 1.9e-2, band-mean
-    median 2.2e-3, each asserted at 3x.
+    reader is bitwise and the interpolation within 1e-9 (measured 2e-14). The mixture is held to the exact random
+    overlap, not to exo_k's: exo_k reads the sorted sums at the nodes, which loses a weaker gas's high-k tail, and its
+    band transmission is off by up to 0.035 here against the engine's 0.006 (asserted at 3x).
     """
     import json
     import jax.numpy as jnp
@@ -376,19 +376,15 @@ def test_real_tables_reproduce_the_exo_k_reference():
     for j, m in enumerate(mols):
         got = np.exp(np.asarray(ckd._interp_logk(pack.logk[m], pack.t_grid, pack.p_grid, T, P)))[:, :, ib]
         assert np.allclose(got, z["k_off"][j], rtol=EXOK_TOL, atol=0.0), m
-    # random overlap: the fixture's left fold, on the same 58 bands (band-local)
-    x = meta["vmr"]
-    tot = None
-    for m in mols:
-        dt = jnp.asarray(k_on[m] * x[m])  # (node as layer, g, band)
-        tot = dt if tot is None else ckd.overlap(tot, dt, pack.gg, pack.gw)
-    tot = np.asarray(tot)
-    rel = np.abs(tot / z["k_mix_on"] - 1.0)
-    assert np.median(rel) < 5e-3, np.median(rel)
-    assert np.percentile(rel, 90) < 6e-2, np.percentile(rel, 90)
-    w = np.asarray(pack.gw)
-    band_rel = np.abs(np.einsum("g,lgb->lb", w, tot) / np.einsum("g,lgb->lb", w, z["k_mix_on"]) - 1.0)
-    assert np.median(band_rel) < 7e-3, np.median(band_rel)
+    # random overlap on the same 58 bands: the mixture's band-mean transmission is the product of its gases'
+    w, x = np.asarray(pack.gw), meta["vmr"]
+    each = np.stack([k_on[m] * x[m] for m in mols])  # (gas, node as layer, g, band)
+    worst = 0.0
+    for column in np.logspace(-3, 3, 25) / np.median(np.einsum("g,mlgb->lb", w, each)):  # thin to opaque
+        exact = np.prod(np.einsum("g,mlgb->mlb", w, np.exp(-column * each)), axis=0)
+        mixed = np.asarray(ckd.fold(jnp.asarray(column * each), pack.gw))
+        worst = max(worst, np.abs(np.einsum("g,lgb->lb", w, np.exp(-mixed)) - exact).max())
+    assert worst < 0.018, worst
 
 
 @pytest.mark.parametrize("molecule", ["CO2", "CO", "CH4", "NH3", "HCN", "H2S", "SO2", "C2H2", "OCS", "SO"])

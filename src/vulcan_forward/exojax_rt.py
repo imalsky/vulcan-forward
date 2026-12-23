@@ -33,7 +33,14 @@ from vulcan_forward._rt_geometry import (
     _photosphere_lnp,
     _radius_at,
 )
-from vulcan_forward._rt_opacity import _accumulate_dtau_ckd, _ckd_dtau_batch, _jit_with_tables, _load_cia
+from vulcan_forward._rt_opacity import (
+    _accumulate_dtau_ckd,
+    _chord_depths,
+    _ckd_dtau_batch,
+    _jit_with_tables,
+    _load_cia,
+    _transit_chords,
+)
 
 if TYPE_CHECKING:
     from exojax.opacity import OpaCIA
@@ -175,26 +182,9 @@ class _Transmission:
         jax.Array [nband]
             The depth.
         """
-        vmr_he = _require_he(vmr_he)
-        art = self.art
-        Rp_btm, g_btm = _anchor_to_grid_bottom(self.lnp_art, T_art, mmw_art, self.Rp_ref, self.g_ref, self.p_ref_bar)
-        g_prof = _gravity_profile_invsq(art, T_art, mmw_art, Rp_btm, g_btm)  # (nlayer,1)
-        dtau_g = _accumulate_dtau_ckd(
-            art,
-            *self.opacities,
-            vmr,
-            vmr_h2,
-            vmr_he,
-            T_art,
-            mmw_art,
-            g_prof,
-            cloud=cloud,
-            rayleigh_xs=self.rayleigh_xs,
-            deck=deck,
-            aerosol=aerosol,
+        return self.transmission_depth_r(  # type: ignore[return-value]  # a pair only when wo_mols is given
+            vmr, vmr_h2, T_art, mmw_art, 0.0, vmr_he=vmr_he, cloud=cloud, deck=deck, aerosol=aerosol
         )
-        Rp2 = art.run_ckd(dtau_g, T_art, mmw_art, Rp_btm, g_btm, self.opacities.ckd_pack.gw)
-        return Rp2 * (Rp_btm / self.rstar_cm) ** 2
 
     def transmission_depth_r(
         self,
@@ -213,13 +203,12 @@ class _Transmission:
         """Return ``transmission_depth`` with the reference radius scaled at fixed planet mass.
 
         The radius at p_ref_bar is Rp_ref e^lnR0 and the gravity there g_ref e^(lnM - 2 lnR0), so lnR0 keeps GM
-        unchanged and lnM scales it. lnR0 = 0 reproduces ``transmission_depth`` (bitwise eager; under jit the folded
-        gravity can move by one ulp). lnR0 is RT-only: the chemistry's radius does not follow it; the caller passes the
+        unchanged and lnM scales it. lnR0 is RT-only: the chemistry's radius does not follow it; the caller passes the
         same lnM to the chemistry (``ChemParams.lnM``). Holding g instead would make the planet e^(2 lnR0) times heavier
         and keep every scale height at its lnR0 = 0 value, which a retrieval would absorb in T and mu.
 
-        With ``wo_mols``, each row is bit-identical on the CPU to a separate call on the zeroed profile, reusing the
-        shared fold prefix: (n-1)(n/2+2) overlap folds instead of (n+1)(n-1).
+        With ``wo_mols``, each row is bit-identical on the CPU to a separate call on the zeroed profile (to one ulp when
+        the two are jitted apart) and costs one more gas's transmission.
 
         Parameters
         ----------
@@ -263,19 +252,29 @@ class _Transmission:
         )
         g_prof = _gravity_profile_invsq(art, T_art, mmw_art, Rp_btm, g_btm)  # (nlayer,1)
 
-        def _finish(dtau_g: Array) -> Array:
-            """Map an optical depth to its transit depth: one expression for both routes, so they agree bitwise."""
-            return (
-                art.run_ckd(dtau_g, T_art, mmw_art, Rp_btm, g_btm, self.opacities.ckd_pack.gw)
-                * (Rp_btm / self.rstar_cm) ** 2
+        chords, grid = _transit_chords(art, T_art, mmw_art, Rp_btm, g_btm)
+        depths = [
+            art.integration_dict[art.integration](*tau, *grid) * (Rp_btm / self.rstar_cm) ** 2
+            for tau in _chord_depths(
+                art,
+                *self.opacities,
+                vmr,
+                vmr_h2,
+                vmr_he,
+                T_art,
+                mmw_art,
+                g_prof,
+                chords,
+                list(wo_mols or ()),
+                cloud=cloud,
+                rayleigh_xs=self.rayleigh_xs,
+                deck=deck,
+                aerosol=aerosol,
             )
-
-        column = (art, *self.opacities, vmr, vmr_h2, vmr_he, T_art, mmw_art, g_prof)
-        extinction: dict[str, Any] = {"cloud": cloud, "rayleigh_xs": self.rayleigh_xs, "deck": deck, "aerosol": aerosol}
+        ]
         if wo_mols is None:
-            return _finish(_accumulate_dtau_ckd(*column, **extinction))
-        depth, rows = _ckd_dtau_batch(*column, list(wo_mols), _finish, **extinction)
-        return depth, (jnp.stack(rows) if rows else jnp.zeros((0, *depth.shape)))
+            return depths[0]
+        return depths[0], jnp.stack(depths)[1:]
 
 
 def build_rt_model(profile: Profile) -> SimpleNamespace:
@@ -455,7 +454,6 @@ class _Emission:
             mmw_art,
             g_em,
             cloud=cloud,
-            rayleigh_xs=None,
             deck=deck,
         )
 
@@ -599,7 +597,6 @@ class _Emission:
             list(wo_mols),
             _finish,
             cloud=cloud,
-            rayleigh_xs=None,
             deck=deck,
         )
         nb = tau.shape[0]

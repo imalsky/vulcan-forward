@@ -59,6 +59,7 @@ __all__ = [
     "REQUIRED_MOLECULES",
     "RSTAR_MATCH_RTOL",
     "TAU_PHOTOSPHERE",
+    "TAU_THIN_LAYER",
     "TOP_MATCH_RTOL",
     "T_OPA_MAX_K",
     "T_OPA_MIN_K",
@@ -164,6 +165,11 @@ CLOUD_DECK_WIDTH_LNP = 0.02
 # Floor on k before the log, cm^2 per molecule. The tables hold exact zeros where a species has no lines in a band, and
 # log(0) would poison the interpolation; 1e-60 cm^2 over a full column is ~1e-32 in tau.
 K_FLOOR = 1.0e-60
+
+# Layer optical depth below which the emission mixture averages tau instead of ln tau (ckd.overlap): the mean is of
+# ln(tau + TAU_THIN_LAYER). A hundred such layers emit and absorb ~1e-10 of a photosphere's flux. A power of two, about
+# 9e-13, so scaling by it is exact: whether the compiler divides or multiplies cannot part ckd.fold from ckd._fold_wo.
+TAU_THIN_LAYER = 2.0**-40
 
 # The two collision-induced-absorption tables, HITRAN CIA 2011 (hitran.org/data/CIA/main/), in paths.opacity_cache_dir.
 # H2-H2 covers 200-3000 K and 20-10000 cm^-1, H2-He 200-9900 K: they set T_OPA_MAX_K and WIDE_BAND_NU_MAX.

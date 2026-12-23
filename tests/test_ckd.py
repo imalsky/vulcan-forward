@@ -26,6 +26,7 @@ if HAVE_EXOJAX and importlib.util.find_spec("vulcan3") is not None:
 from vulcan_forward import ckd
 
 ROUND_TOL = 1e-12  # float64 rounding bar
+BIN_TOL = 1e-11  # rounding of a mean over a g bin of width 0.005, taken as a difference of integrals over g
 
 
 def gauss_legendre(ng):
@@ -34,42 +35,84 @@ def gauss_legendre(ng):
     return 0.5 * (g + 1.0), 0.5 * w
 
 
-def _mean_conservation_error(ng, sigma, seed):
-    """Relative error in the g-weighted mean optical depth after resort-rebin."""
-    rng = np.random.default_rng(seed)
-    nl, nb = 4, 6
-    g, w = gauss_legendre(ng)
-    a = np.sort(rng.lognormal(-2.0, sigma, size=(nl, ng, nb)), axis=1)
-    b = np.sort(rng.lognormal(-1.0, sigma, size=(nl, ng, nb)), axis=1)
-    out = np.asarray(ckd.overlap(jnp.asarray(a), jnp.asarray(b), jnp.asarray(g), jnp.asarray(w)))
-    got = np.einsum("g,lgb->lb", w, out)
-    want = np.einsum("g,lgb->lb", w, a) + np.einsum("g,lgb->lb", w, b)
-    return np.abs(got / want - 1.0)
+# petitRADTRANS' split quadrature, the ExoMolOP tables': 8 Gauss-Legendre points on [0, 0.9] and 8 on [0.9, 1]
+def split_quadrature():
+    g, w = gauss_legendre(8)
+    return np.concatenate([0.9 * g, 0.9 + 0.1 * g]), np.concatenate([0.9 * w, 0.1 * w])
 
 
-def test_overlap_nearly_conserves_the_band_mean_and_converges_in_ng():
-    """Random overlap rebins ng*ng combinations onto ng ordinates, so the g-weighted mean holds only to the rebin.
+def test_overlap_keeps_the_transmission_of_a_mixture():
+    """Under random overlap a mixture's band-mean transmission is the product of its gases'; the mixed k must keep it.
 
-    The error must be small, because the transit radius goes as ln(tau): 1% in mean optical depth is 0.01 scale heights,
-    about 8 km on WASP-39 b, about 3 ppm of transit depth. And the rebin, the only approximation in the mixture, must
-    shrink as ng rises, or the quadrature choice would be unfalsifiable.
+    Fifteen gases with the narrow high-k peaks of a real table, at column amounts from thin to opaque: 0.022 at worst.
+    A mixture that reads the sorted sums at the nodes instead of averaging them loses the weaker gases' peaks and
+    reaches 0.16.
     """
-    err = _mean_conservation_error(16, 1.0, 0)  # ExoMolOP tables carry ng=16
-    assert np.median(err) < 0.01
-    assert err.max() < 0.05
-    coarse = np.median(_mean_conservation_error(8, 1.0, 1))
-    fine = np.median(_mean_conservation_error(32, 1.0, 1))
-    assert fine < coarse
+    g, w = split_quadrature()
+    rng = np.random.default_rng(0)
+    n, nl, nb = 15, 2, 12
+    ln_k = 8.0 * g[None, None, :, None] ** 3 + rng.normal(-6.0, 2.0, size=(n, nl, 1, nb))
+    k = np.exp(ln_k)
+    worst = 0.0
+    for column in np.logspace(-3, 3, 25):
+        exact = np.prod(np.einsum("g,mlgb->mlb", w, np.exp(-column * k)), axis=0)
+        mixed = np.asarray(ckd.fold(jnp.asarray(column * k), jnp.asarray(w)))
+        worst = max(worst, np.abs(np.einsum("g,lgb->lb", w, np.exp(-mixed)) - exact).max())
+    assert worst < 0.05, worst
+
+
+def test_a_gas_that_is_absent_leaves_the_mixture_alone():
+    """A zero operand returns the other gas to rounding, and two of them stay exactly zero.
+
+    The derivative there is the appearing gas's own k for the first operand. For the second, every sum ties at zero and
+    the sort cannot tell which ordinate will rise, so only the band mean of its k is kept.
+    """
+    g, w = split_quadrature()
+    gw = jnp.asarray(w)
+    a = jnp.asarray(np.exp(12.0 * g**6)[None, :, None])
+    zero = jnp.zeros_like(a)
+    for mixed in (ckd.overlap(a, zero, gw), ckd.overlap(zero, a, gw)):
+        np.testing.assert_allclose(np.asarray(mixed), np.asarray(a), rtol=BIN_TOL)
+    empty, slope = jax.jvp(lambda x: ckd.overlap(x * a, zero, gw), (0.0,), (1.0,))
+    assert not np.any(np.asarray(empty))
+    np.testing.assert_allclose(np.asarray(slope), np.asarray(a), rtol=BIN_TOL)
+    slope = jax.jvp(lambda x: ckd.overlap(zero, x * a, gw), (0.0,), (1.0,))[1]
+    assert float(jnp.sum(gw * slope[0, :, 0])) == pytest.approx(float(jnp.sum(gw * a[0, :, 0])), rel=ROUND_TOL)
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_the_derivative_at_an_absent_gas_survives_a_wide_k_range(first):
+    """The band transmission's slope as a gas appears is that of the exact product, forward and reverse.
+
+    The other gas spans 34 decades of k within the band, as CO does in the ExoMolOP tables. There the slope of a mean
+    of ln tau is lost to cancellation if the sum starts at the low-k end: reverse mode is then off by 1e4.
+    """
+    g, w = split_quadrature()
+    gw = jnp.asarray(w)
+    other = jnp.asarray(10.0 ** (-34.0 + 34.5 * g**0.25)[None, :, None])
+    gas = jnp.asarray(np.exp(12.0 * g**6)[None, :, None])
+
+    def transmission(tau):
+        return jnp.sum(gw[None, :, None] * jnp.exp(-tau))
+
+    def mixture(tau):
+        return transmission(ckd.overlap(tau, other, gw) if first else ckd.overlap(other, tau, gw))
+
+    exact = -float(jnp.sum(gw * gas[0, :, 0]) * transmission(other))
+    absent = jnp.zeros_like(gas)
+    forward = float(jax.jvp(mixture, (absent,), (gas,))[1])
+    reverse = float(jnp.vdot(jax.grad(mixture)(absent), gas))
+    np.testing.assert_allclose([forward, reverse], exact, rtol=ROUND_TOL)
 
 
 def test_overlap_returns_a_monotone_g_ordering():
     """k(g) is a sorted distribution by construction; a non-monotone result would break the quadrature."""
     rng = np.random.default_rng(1)
     ng = 16
-    g, w = gauss_legendre(ng)
+    _, w = gauss_legendre(ng)
     a = np.sort(rng.lognormal(0.0, 2.0, size=(2, ng, 3)), axis=1)
     b = np.sort(rng.lognormal(0.0, 2.0, size=(2, ng, 3)), axis=1)
-    out = np.asarray(ckd.overlap(jnp.asarray(a), jnp.asarray(b), jnp.asarray(g), jnp.asarray(w)))
+    out = np.asarray(ckd.overlap(jnp.asarray(a), jnp.asarray(b), jnp.asarray(w)))
     assert np.all(np.diff(out, axis=1) >= -ROUND_TOL)
 
 
@@ -78,13 +121,13 @@ def test_overlap_is_differentiable():
     must carry them.
     """
     ng = 8
-    g, w = gauss_legendre(ng)
-    gg, gw = jnp.asarray(g), jnp.asarray(w)
+    _, w = gauss_legendre(ng)
+    gw = jnp.asarray(w)
     a = jnp.asarray(np.sort(np.linspace(0.1, 2.0, ng))[None, :, None])
     b = jnp.asarray(np.sort(np.linspace(0.2, 1.0, ng))[None, :, None])
 
     def f(scale):
-        return jnp.sum(ckd.overlap(a * scale, b, gg, gw))
+        return jnp.sum(ckd.overlap(a * scale, b, gw))
 
     val, tan = jax.jvp(f, (1.0,), (1.0,))
     assert np.isfinite(float(val))
@@ -95,39 +138,39 @@ def test_overlap_is_differentiable():
 def test_fold_wo_is_bit_identical_to_naive_refolds():
     """The prefix-memoized leave-one-out fold is the exact op sequence of a naive left fold per output.
 
-    overlap is a resort-rebin, so it is not associative and a zero operand need not pass through as an identity; any
-    reordering would move the spectrum at the rebin-error scale the pRT tolerances live at. Checked: the full fold and
+    overlap is a resort-rebin, so it is not associative and a zero operand passes through only to rounding; any
+    reordering would move the spectrum. Checked: the full fold and
     every wo row (refolded with the zero operand) equal the naive folds, order matters, and an empty wo_idx returns the
     full fold only.
     """
     rng = np.random.default_rng(3)
     nl, ng, nb, n = 3, 8, 4, 5
-    g, w = gauss_legendre(ng)
-    gg, gw = jnp.asarray(g), jnp.asarray(w)
+    _, w = gauss_legendre(ng)
+    gw = jnp.asarray(w)
     dts = [jnp.asarray(np.sort(rng.lognormal(-1.0, 1.0, size=(nl, ng, nb)), axis=1)) for _ in range(n)]
     zero = jnp.zeros((nl, ng, nb))
 
     def naive(seq):
         tot = None
         for d in seq:
-            tot = d if tot is None else ckd.overlap(tot, d, gg, gw)
+            tot = d if tot is None else ckd.overlap(tot, d, gw)
         return tot
 
     wo_idx = [0, 2, 4]
-    full, wo = ckd._fold_wo(dts, lambda _i: zero, gg, gw, wo_idx, finish=lambda t: t)
+    full, wo = ckd._fold_wo(dts, lambda _i: zero, gw, wo_idx, finish=lambda t: t)
     assert np.array_equal(np.asarray(full), np.asarray(naive(dts)))
     assert [i for i, _ in wo] == wo_idx
     for i, got in wo:
         want = naive([zero if j == i else dts[j] for j in range(n)])
         assert np.array_equal(np.asarray(got), np.asarray(want)), i
     # order matters: permuting the operands changes bits
-    perm, _ = ckd._fold_wo(dts[::-1], lambda _i: zero, gg, gw, [], finish=lambda t: t)
+    perm, _ = ckd._fold_wo(dts[::-1], lambda _i: zero, gw, [], finish=lambda t: t)
     assert not np.array_equal(np.asarray(perm), np.asarray(full))
     # empty wo_idx: full only; finish is applied per wo row
-    full2, none = ckd._fold_wo(dts, lambda _i: zero, gg, gw, [], finish=lambda t: t)
+    full2, none = ckd._fold_wo(dts, lambda _i: zero, gw, [], finish=lambda t: t)
     assert none == []
     assert np.array_equal(np.asarray(full2), np.asarray(full))
-    _, summed = ckd._fold_wo(dts, lambda _i: zero, gg, gw, [1], finish=lambda t: float(jnp.sum(t)))
+    _, summed = ckd._fold_wo(dts, lambda _i: zero, gw, [1], finish=lambda t: float(jnp.sum(t)))
     assert isinstance(summed[0][1], float)
 
 
@@ -140,8 +183,8 @@ def test_fold_is_bit_identical_to_the_python_loop_fold():
     """
     rng = np.random.default_rng(4)
     nl, ng, nb, n = 3, 8, 4, 5
-    g, w = gauss_legendre(ng)
-    gg, gw = jnp.asarray(g), jnp.asarray(w)
+    _, w = gauss_legendre(ng)
+    gw = jnp.asarray(w)
     dts = jnp.asarray(np.sort(rng.lognormal(-1.0, 1.0, size=(n, nl, ng, nb)), axis=2))
     tan = jnp.asarray(rng.normal(size=dts.shape))
     cot = jnp.asarray(rng.normal(size=(nl, ng, nb)))
@@ -149,11 +192,11 @@ def test_fold_is_bit_identical_to_the_python_loop_fold():
     def naive(d):
         tot = d[0]
         for i in range(1, n):
-            tot = ckd.overlap(tot, d[i], gg, gw)
+            tot = ckd.overlap(tot, d[i], gw)
         return tot
 
     def scan(d):
-        return ckd.fold(d, gg, gw)
+        return ckd.fold(d, gw)
 
     def jvp_vjp(f):
         p, t = jax.jit(lambda d: jax.jvp(f, (d,), (tan,)))(dts)
@@ -164,7 +207,7 @@ def test_fold_is_bit_identical_to_the_python_loop_fold():
     for got, want in zip(jvp_vjp(scan), jvp_vjp(naive), strict=True):
         np.testing.assert_allclose(np.asarray(got), np.asarray(want), rtol=rtol, atol=0.0, equal_nan=False)
     # a single molecule is its own fold
-    assert np.array_equal(np.asarray(ckd.fold(dts[:1], gg, gw)), np.asarray(dts[0]))
+    assert np.array_equal(np.asarray(ckd.fold(dts[:1], gw)), np.asarray(dts[0]))
 
 
 def test_interp_logk_clamps_outside_the_table_rather_than_extrapolating():
