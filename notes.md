@@ -146,8 +146,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   T-dependent cross sections at the baseline; no shipped config sets it. The engine keeps room-temperature cross
   sections, as VULCAN 2 does (the maintainer decided): its hot-Jupiter configs leave `T_cross_sp = []` (`vulcan_cfg.py`,
   `cfg_examples/vulcan_cfg_HD189.py`, `cfg_HD189.txt`, `cfg_HD209.txt`); only the Earth example sets a list.
-  What it costs per planet: vulcan-retrieval notes "Physics assumptions and limitations" (0.3 sigma or less on most, more
-  than reweighting can follow on WASP-39b).
+  What it costs per planet: vulcan-retrieval notes "Physics assumptions and limitations" (0.4 sigma or less on most,
+  0.6 on HAT-P-12b, more than reweighting can follow on WASP-39b).
   (`use_fix_all_bot`, dead in upstream master, is no longer a vulcan3 key.)
 - A non-finite `lnR0`, `lnM`, `cloud` or `deck` gives an all-NaN spectrum with no error when eager, while a NaN in the
   column raises; `lnR0` of -50 or +inf does the same [M]. The maintainer decided to leave it, because the sampler never
