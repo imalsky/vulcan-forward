@@ -32,12 +32,12 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - CI (`.github/workflows/tests.yml`): a lint job (pre-commit and the size limits); the normal tier serially on Python
   3.10, 3.11 and 3.12 with single-threaded XLA, numpy<2, vulcan3 from `imalsky/VULCAN3@main` and no exojax (the RT tests
   skip); and a coverage job (exojax, no data tree, `fail_under` 80).
-- Normal tier, plain `pytest tests`, on daw with single-threaded XLA and the data root set, at `-n 6`: 291 passed, 11
-  skipped in 6 min 36 s [M, 0.42.0].
+- Normal tier, plain `pytest tests`, on daw with single-threaded XLA and the data root set, at `-n 6`: 293 passed, 11
+  skipped in 7 min 21 s [M, 0.43.0].
 - Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the six `@FULL` queue, gradient and
   mixed-mass tests and the
   two multi-species pRT cases (8 species at 3-5 um, the WASP-39b survey column at 5-12 um). Last run, at `-n 6 --dist
-  worksteal`, single-threaded XLA, on daw: 0.42.0, 302 passed in 57.6 min beside other jobs [M]. On the 0.29.0 tree two tests
+  worksteal`, single-threaded XLA, on daw: 0.43.0, 304 passed in 59.5 min beside other jobs [M]. On the 0.29.0 tree two tests
   failed on the queue-vs-batch knife edge at the recorded 6.874e-2 ("Batched routes").
 
 ## Library and data contract
@@ -800,6 +800,10 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   solve to 0.0012 dex. `converged_y_jvp` along temperature agrees with a central difference to 2e-4 in dln y per 5 K when
   each layer keeps its pair of files (`yconv_cri` 1e-4, 1 K step). Without that the difference reaches 0.008, because the
   model itself steps where a layer crosses a file's temperature (next entry).
+- GPU memory, WASP-39b survey case (nz 100, 0.1 nm to 360 nm), 142 lanes, cold batch on an RTX 6000 Ada: peak 21.9 GiB
+  off, 25.45 GiB with [CO2, H2O, SH], so 25.6 MiB a lane, as (gases + branches) x nz x 3727 bins x 8 bytes gives [M]. All
+  eight gases of the survey network with hot files would add 60 MiB a lane [E]. The second call took 130 s against 126 s
+  [M].
 - Steps at a file's temperature, as the change in the photolysis rate under the unattenuated WASP-39 star [M]: H2O +20 %
   at 573 K in its main branch and about +40 % in the two others, +7 % at 1630 K, -6.5 % at 1773 K; CO2 +41 % at 585 K in
   its minor branch, at most 0.5 % in its main one; CS2 +43 % at 573 K; SH, NH3 and SO2 none; COS and H2S at most 0.4 %.
