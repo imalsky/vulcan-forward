@@ -36,7 +36,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
 - Full tier (`VULCAN_FORWARD_RUN_FULL=1`): the `converged_y_jvp` tests, the six `@FULL` queue, gradient and
   mixed-mass tests and the
   two multi-species pRT cases (8 species at 3-5 um, the WASP-39b survey column at 5-12 um). Last run, at `-n 6 --dist
-  worksteal`, single-threaded XLA, on daw: 0.40.0, 294 passed in 41.8 min [M]. On the 0.29.0 tree two tests
+  worksteal`, single-threaded XLA, on daw: 0.42.0, 302 passed in 57.6 min beside other jobs [M]. On the 0.29.0 tree two tests
   failed on the queue-vs-batch knife edge at the recorded 6.874e-2 ("Batched routes").
 
 ## Library and data contract
