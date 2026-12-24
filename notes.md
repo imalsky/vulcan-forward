@@ -21,8 +21,8 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   are in the topic sections and in git.
 - Floors (`pyproject.toml`): `exojax==2.6.0`, `radis<0.17`, `vulcan3>=0.21.0` (the loader that refuses a config file
   that omits a key), `jax>=0.6.2`, `numpy>=1.26`, `h5py>=3.9`; Python `>=3.10`.
-- Consumers: vulcan-retrieval floors `>=0.39.0` and its `requirements-hpc.txt` pins a commit of this repo;
-  jwst-transit-authority floors `>=0.33.0` and pins a commit in `deploy/pins.env`. The planner sends no
+- Consumers: vulcan-retrieval floors `>=0.42.0` and its `requirements-hpc.txt` pins a commit of this repo;
+  jwst-transit-authority floors `>=0.42.0` and pins a commit in `deploy/pins.env`. The planner sends no
   `omit_core_molecules`, so it runs on either engine.
 - Production: the WASP-39b baseline v2 nautilus run used `d26e9d3` (0.28.0, tag `w39b-baseline-v2`). All three W39b
   production runs carry the 0.27.2 carbon repair (`a6a1094`).
@@ -121,7 +121,7 @@ Tags: [M] measured, [E] estimated, [I] inferred.
   missing key). `r_star` times vulcan3's `r_sun` (6.957e10 cm, the factor in the photolysis flux) must agree with
   `rstar_cm` to `constants.RSTAR_MATCH_RTOL`, 1 %; a profile with no `rstar_cm` is not compared. With photochemistry off
   vulcan3 reads none of the three (`load_stellar_flux` and `read_sflux` sit behind `use_photo`), so nothing is required.
-  Every shipped case agrees exactly: the WASP-39 b retrieval runs (0.932), the six survey cases and the tool [M]. 1 %
+  Every shipped case agrees exactly: the WASP-39 b retrieval runs (0.932), the fifteen survey cases and the tool [M]. 1 %
   cannot separate two published radii of one star (WASP-39: 0.932 and 0.939 R_Sun, 0.75 % apart) [I].
 - The start column is checked after the elemental repair (`_chem_model._physical_start`): a repair factor at or below
   zero, or a negative or non-finite density, is an error when eager and a NaN column under jit, which comes back
